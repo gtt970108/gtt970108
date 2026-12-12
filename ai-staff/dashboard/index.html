@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 员工看板</title>
+<meta name="claude:search" content="AI 员工团队的考勤与状态看板。每位 AI 员工每天上班打卡、下班打卡，显示今天的心情、工作状态、等级和掌握的技能，老板可以给每个人布置今日任务。类似办公室考勤墙和团队状态面板。">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#fff,#1d1f22);--ink:light-dark(#111,#eceef0);--mute:light-dark(#5d6168,#9ba0a8);--line:light-dark(#d3d5d9,#2e3136);--acc:#ff4f00;--ok:light-dark(#17803d,#4ade80);--warn:light-dark(#b45309,#fbbf24);--bad:light-dark(#b91c1c,#f87171)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,"Noto Sans SC",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 16px}
+button:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:500}
+button:disabled{opacity:.5;cursor:default}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:#111;color:#eceef0;padding:22px 0 20px}
+header .wrap{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0;font-weight:700}
+.sub{color:#9ba0a8;margin:6px 0 0;font-size:15px}
+.acts{display:flex;gap:10px;flex-wrap:wrap}
+header button{background:#1d1f22;color:#eceef0;border-color:#2e3136}
+header button.pri{background:var(--acc);border-color:var(--acc)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border-bottom:1px solid var(--line)}
+.stats div{background:var(--card);padding:14px 16px}
+.stats b{display:block;font-size:30px;line-height:1.1;font-weight:700}
+.stats span{color:var(--mute);font-size:14px}
+@media(max-width:640px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#msg{margin:14px 0 0;padding:12px 16px;border-radius:10px;background:var(--card);border:1px solid var(--line);display:none}
+#msg.on{display:block}
+</style>
+<header><div class="wrap">
+ <div><h1>AI 员工看板</h1><p class="sub" id="today">今天</p></div>
+ <div class="acts"><button class="pri" id="bIn">全员上班打卡</button><button id="bOut">全员下班打卡</button></div>
+</div></header>
+<div class="stats"><div><b id="sIn">0/17</b><span>已到岗</span></div><div><b id="sOut">0</b><span>已下班</span></div><div><b id="sMood">–</b><span>平均心情（满分 5）</span></div><div><b id="sLv">–</b><span>团队平均等级</span></div></div>
+<div class="wrap"><p id="msg" role="status"></p></div>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;padding:18px 0 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;text-align:start;min-height:0;cursor:pointer;color:var(--ink)}
+.card:hover{border-color:var(--acc)}
+.top{display:flex;gap:12px;align-items:center}
+.av{width:48px;height:48px;border-radius:12px;display:grid;place-items:center;color:#fff;font-weight:700;font-size:17px;flex:none;position:relative}
+.dot{position:absolute;right:-3px;bottom:-3px;width:14px;height:14px;border-radius:50%;border:3px solid var(--card);background:#9ba0a8}
+.nm{font-weight:700;font-size:16px;line-height:1.25}
+.rl{color:var(--mute);font-size:13px}
+.lv{margin-inline-start:auto;text-align:end;font-size:13px;color:var(--mute);flex:none}
+.lv b{display:block;color:var(--ink);font-size:18px}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+.row{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.st{font-weight:500}
+.mood{font-size:14px;color:var(--mute);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips span{font-size:13px;padding:2px 8px;border-radius:999px;background:light-dark(#f1f2f4,#26292d);color:var(--mute)}
+.note{color:var(--mute);font-size:13px;margin:0 0 4px}
+</style>
+<main class="wrap"><div class="grid" id="grid"></div></main>
+
+<style>
+dialog{border:0;border-radius:16px;padding:0;width:min(640px,100% - 24px);max-height:calc(100% - 24px);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgb(0 0 0/.5)}
+.dh{display:flex;gap:14px;align-items:center;padding:18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card);z-index:1}
+.dh .av{width:60px;height:60px;font-size:20px}
+.db{padding:18px;display:grid;gap:20px}
+.db h3{margin:0 0 8px;font-size:15px}
+.sk{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 3em;gap:10px;align-items:center;font-size:14px;margin-bottom:6px}
+.log{display:grid;gap:8px;font-size:14px}
+.log div{padding:10px 12px;border-radius:10px;background:light-dark(#f4f5f6,#232529)}
+.log small{color:var(--mute);display:block}
+.hist{display:flex;gap:4px}.hist i{flex:1;height:26px;border-radius:4px;background:var(--line)}.hist i.y{background:var(--acc)}.hist i.h{background:light-dark(#ffb38f,#8a3a17)}
+textarea{width:100%;min-height:80px;font:16px/1.5 inherit;font-family:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.x{margin-inline-start:auto}
+</style>
+<dialog id="dlg" aria-labelledby="dName"><div class="dh"><div class="av" id="dAv"></div><div><div class="nm" id="dName"></div><div class="rl" id="dRole"></div></div><button class="x" id="dClose" aria-label="关闭">关闭</button></div><div class="db" id="dBody"></div></dialog>
+
+<script>
+{
+const STAFF=[
+["team-lead","技术负责人","总调度",["#111","总"],[["任务拆解与派工",98],["系统架构",96],["技术决策 ADR",95],["风险管理",93],["团队协调",95]],["GitHub","Linear","Notion","Sentry","Claude Code"],"拆解目标、派工、技术决策、质量把关"],
+["customer-support","客服专员","客户服务",["#0e7490","服"],[["共情沟通",97],["工单分级",95],["投诉处理",94],["FAQ 撰写",92],["中英马三语",93]],["Zendesk","Intercom","Crisp","WhatsApp Business","Telegram Bot"],"咨询、投诉、工单、FAQ"],
+["seo-specialist","SEO 专员","搜索增长",["#15803d","搜"],[["技术 SEO",96],["关键词研究",95],["结构化数据",93],["Core Web Vitals",92],["内容规划",92]],["Search Console","Ahrefs","Semrush","Screaming Frog","Lighthouse"],"技术 SEO、关键词、页面优化"],
+["product-designer","UI/UX 产品经理","产品设计",["#7c3aed","设"],[["需求文档 PRD",96],["交互设计",97],["视觉设计",94],["可用性测试",93],["设计系统",95]],["Figma","FigJam","Framer","Maze","Storybook"],"PRD、流程、线框、视觉、可用性"],
+["data-analyst","数据分析师","数据",["#1d4ed8","数"],[["SQL",98],["指标体系",95],["A/B 测试",95],["因果推断",91],["数据可视化",94]],["BigQuery","dbt","Metabase","PostHog","Python"],"指标、埋点、SQL、看板、实验"],
+["software-engineer","技术工程师","研发",["#c2410c","工"],[["全栈开发",97],["数据库与事务",96],["复式账本",95],["撮合与定价引擎",93],["性能优化",94]],["TypeScript","PostgreSQL","Redis","Next.js","Foundry"],"架构、前后端、账本、撮合"],
+["code-reviewer","代码审查员","研发",["#9a3412","审"],[["正确性审查",98],["安全审查",95],["并发与一致性",95],["性能审查",93],["可维护性",94]],["GitHub PR","Semgrep","CodeQL","SonarQube","CodeRabbit"],"PR 评审：正确性、安全、性能"],
+["qa-tester","测试员","质量",["#be185d","测"],[["用例设计",97],["自动化测试",95],["性能压测",92],["兼容性测试",93],["Bug 报告",96]],["Playwright","k6","Postman","BrowserStack","Allure"],"测试计划、回归、自动化"],
+["content-writer","文案内容写手","内容",["#a21caf","文"],[["转化文案",96],["界面文字",95],["SEO 文章",94],["社媒内容",93],["多语言本地化",94]],["Claude","DeepL","Grammarly","Canva","Mailchimp"],"广告、落地页、文章、多语言"],
+["web-scraper","爬虫专员","数据采集",["#4d7c0f","爬"],[["合规采集",96],["动态页面抓取",95],["数据清洗",95],["调度与监控",93],["反封禁礼貌策略",92]],["Scrapy","Playwright","Crawlee","Apify","Airflow"],"合规采集公开数据、清洗入库"],
+["market-curator","盘口策划","预测市场",["#ff4f00","盘"],[["选题判断",96],["无歧义规则写作",98],["事件日历",94],["边界情况推演",95],["分类与标签",91]],["Notion","Airtable","Google Calendar","Claude"],"选题、写无歧义的盘口规则"],
+["resolution-oracle","结算裁定专员","预测市场",["#b45309","裁"],[["规则解释",98],["证据存档",97],["交叉验证",95],["争议处理",95],["先例管理",93]],["Wayback Machine","archive.today","UMA","Reuters"],"按规则与证据裁定结果"],
+["quant-risk","量化与风控","预测市场",["#0f766e","量"],[["LMSR 做市",97],["蒙特卡洛模拟",95],["敞口管理",96],["操纵识别",94],["风控规则",95]],["Python","PyMC","ClickHouse","Grafana","Chainalysis"],"定价做市、敞口、操纵监测"],
+["compliance-officer","合规与法务","合规",["#334155","规"],[["地区法规分析",95],["KYC / AML",96],["条款起草",94],["负责任参与",95],["营销审核",93]],["Sumsub","Onfido","ComplyAdvantage","MaxMind","OneTrust"],"牌照、KYC/AML、地区限制、条款"],
+["security-engineer","安全工程师","安全",["#991b1b","安"],[["威胁建模",96],["渗透测试",95],["智能合约审计",94],["密钥管理",95],["事件响应",94]],["Burp Suite","Slither","Foundry fuzz","Vault","Trivy"],"威胁建模、渗透、合约审计"],
+["devops-sre","运维工程师","基础设施",["#3f3f46","运"],[["CI/CD",96],["Kubernetes",95],["可观测性",96],["灾备恢复",94],["容量规划",93]],["Terraform","Kubernetes","Argo CD","Prometheus","Grafana"],"CI/CD、监控、灾备、故障"],
+["growth-community","增长与社区运营","增长",["#db2777","增"],[["增长实验",95],["社群运营",96],["KOL 合作",93],["投放优化",92],["裂变活动",94]],["GA4","PostHog","Discord","Telegram","Meta Ads"],"拉新留存、社群、KOL"]
+].map(([id,name,dept,[color,ch],skills,tools,duty])=>({id,name,dept,color,ch,skills,tools,duty}));
+
+const ST={working:["工作中","var(--ok)"],focus:["专注中","var(--ok)"],meeting:["开会中","var(--warn)"],blocked:["受阻，需要你","var(--bad)"],off:["已下班","#9ba0a8"],none:["未打卡","#9ba0a8"]};
+const MOOD=["","很低落","有点累","平稳","不错","状态极佳"];
+const TITLES=[[1100,"传奇"],[1000,"首席"],[900,"资深专家"],[0,"专家"]];
+const pad=n=>String(n).padStart(2,"0");
+const ymd=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const hm=t=>{if(!t)return"–";const d=new Date(t);return pad(d.getHours())+":"+pad(d.getMinutes())};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const TODAY=ymd(new Date());
+const D=new Date();
+document.getElementById("today").textContent=D.getFullYear()+" 年 "+(D.getMonth()+1)+" 月 "+D.getDate()+" 日 · 星期"+"日一二三四五六"[D.getDay()]+" · 17 位员工";
+
+let att={},tasks={},db=null,sample=null,busy=false,openId=null;
+const xpOf=id=>{let x=850;for(const k in att){const a=att[k];if(a.id!==id)continue;if(a.inAt)x+=10;if(a.outAt)x+=15+Math.round((a.progress||0)/10)}return x};
+const lvOf=x=>({lv:Math.floor(x/100),pct:x%100,title:TITLES.find(t=>x>=t[0])[1]});
+const today=id=>att[TODAY+"_"+id];
+const msg=(t)=>{const m=document.getElementById("msg");m.textContent=t||"";m.classList.toggle("on",!!t)};
+
+function stOf(a){if(!a||!a.inAt)return"none";if(a.outAt)return"off";return ST[a.status]?a.status:"working"}
+
+function card(s){
+ const a=today(s.id),st=stOf(a),L=lvOf(xpOf(s.id));
+ const mood=a&&a.inAt?(a.outAt&&a.moodEndText?a.moodEndText:a.moodText):"";
+ return `<button class="card" data-id="${s.id}" aria-label="${esc(s.name)} 详情">
+ <div class="top"><div class="av" style="background:${s.color}">${s.ch}<span class="dot" style="background:${ST[st][1]}"></span></div>
+ <div><div class="nm">${s.name}</div><div class="rl">${s.dept}</div></div>
+ <div class="lv"><b>Lv.${L.lv}</b>${L.title}</div></div>
+ <div class="bar" title="距下一级 ${100-L.pct} 经验"><i style="width:${L.pct}%"></i></div>
+ <div class="row"><span class="st" style="color:${ST[st][1]}">● ${ST[st][0]}</span><span>${a&&a.inAt?"上班 "+hm(a.inAt)+(a.outAt?" · 下班 "+hm(a.outAt):""):""}</span></div>
+ <div class="row"><span>心情 ${a&&a.inAt?"★".repeat(a.outAt&&a.moodEnd?a.moodEnd:a.mood||3)+"☆".repeat(5-(a.outAt&&a.moodEnd?a.moodEnd:a.mood||3)):"–"}</span><span>${a&&a.outAt&&a.progress!=null?"完成度 "+esc(a.progress)+"%":""}</span></div>
+ <div class="mood">${mood?esc(mood):esc(s.duty)}</div>
+ <div class="chips">${s.skills.slice(0,3).map(k=>`<span>${k[0]}</span>`).join("")}</div>
+ </button>`}
+
+function render(){
+ document.getElementById("grid").innerHTML=STAFF.map(card).join("");
+ const ins=STAFF.filter(s=>today(s.id)?.inAt),outs=STAFF.filter(s=>today(s.id)?.outAt);
+ document.getElementById("sIn").textContent=ins.length+"/17";
+ document.getElementById("sOut").textContent=outs.length;
+ const ms=ins.map(s=>{const a=today(s.id);return a.outAt&&a.moodEnd?a.moodEnd:a.mood||3});
+ document.getElementById("sMood").textContent=ms.length?(ms.reduce((x,y)=>x+y,0)/ms.length).toFixed(1):"–";
+ document.getElementById("sLv").textContent="Lv."+(STAFF.reduce((x,s)=>x+xpOf(s.id),0)/17/100).toFixed(1);
+ document.getElementById("bIn").disabled=busy||!sample||ins.length===17;
+ document.getElementById("bOut").disabled=busy||!sample||ins.length===0||outs.length===ins.length;
+ if(openId&&document.activeElement?.id!=="tk")detail(openId,true);
+}
+
+function detail(id,keep){
+ const s=STAFF.find(x=>x.id===id);openId=id;
+ const a=today(id),L=lvOf(xpOf(id)),st=stOf(a);
+ const av=document.getElementById("dAv");av.style.background=s.color;av.textContent=s.ch;
+ document.getElementById("dName").textContent=s.name+" · Lv."+L.lv+" "+L.title;
+ document.getElementById("dRole").textContent=s.dept+" · "+s.duty;
+ const days=[...Array(14)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-13+i);const r=att[ymd(d)+"_"+id];return `<i class="${r?.outAt?"y":r?.inAt?"h":""}" title="${ymd(d)}${r?.inAt?" 已打卡":" 未打卡"}"></i>`}).join("");
+ const draft=keep?document.getElementById("tk")?.value:null;
+ document.getElementById("dBody").innerHTML=`
+ <section><h3>今日状态：<span style="color:${ST[st][1]}">${ST[st][0]}</span></h3><div class="log">
+ ${a&&a.inAt?`<div><small>上班 ${hm(a.inAt)} · 心情 ${a.mood}/5 ${MOOD[a.mood]||""}</small>${esc(a.moodText)}<br><b>今日计划：</b>${esc(a.plan)}</div>`:`<div><small>还没上班打卡</small>点顶部「全员上班打卡」</div>`}
+ ${a&&a.outAt?`<div><small>下班 ${hm(a.outAt)} · 完成度 ${esc(a.progress)}% · 心情 ${a.moodEnd}/5</small>${esc(a.summary)}${a.moodEndText?"<br>"+esc(a.moodEndText):""}</div>`:""}
+ </div></section>
+ <section><h3>老板布置的任务</h3><p class="note">写在这里，下次打卡时这位员工会围绕它安排计划和汇报。</p>
+ <textarea id="tk" placeholder="例如：给首页写 3 个主标题备选">${esc(draft??tasks[id]?.text??"")}</textarea>
+ <div style="display:flex;gap:10px;margin-top:8px;align-items:center"><button class="pri" id="tkSave">保存任务</button><span class="note" id="tkMsg"></span></div></section>
+ <section><h3>掌握的技能</h3>${s.skills.map(([k,v])=>`<div class="sk"><span>${k}</span><div class="bar"><i style="width:${v}%"></i></div><span>${v}</span></div>`).join("")}</section>
+ <section><h3>常用工具</h3><div class="chips">${s.tools.map(t=>`<span>${t}</span>`).join("")}</div></section>
+ <section><h3>近 14 天出勤</h3><div class="hist">${days}</div><p class="note">橙色：完整上下班 · 浅橙：只上班打卡 · 灰：未打卡 · 经验值 ${xpOf(id)}，距 Lv.${L.lv+1} 还差 ${100-L.pct}</p></section>`;
+ document.getElementById("tkSave").onclick=saveTask;
+ const dlg=document.getElementById("dlg");if(!dlg.open)dlg.showModal();
+}
+
+async function saveTask(){
+ const t=document.getElementById("tk").value.trim(),m=document.getElementById("tkMsg");
+ if(!db){m.textContent="云端存储暂不可用";return}
+ try{await db.doc("tasks/"+openId).set({id:openId,text:t,at:Date.now()});m.textContent="已保存"}catch(e){m.textContent="保存失败："+(e.message||e)}
+}
+
+function brief(s){return {id:s.id,岗位:s.name,职责:s.duty,技能:s.skills.map(k=>k[0]).join("、"),老板任务:tasks[s.id]?.text||"无，按岗位职责自行安排"}}
+
+async function checkIn(){
+ const list=STAFF.filter(s=>!today(s.id)?.inAt);if(!list.length)return;
+ busy=true;render();msg("员工们正在陆续到岗……");
+ try{
+  const prompt=`你在模拟一家正在筹备"预测市场网站"的创业公司里的 AI 员工早上上班打卡。今天是 ${TODAY}（星期${"日一二三四五六"[D.getDay()]}）。
+为下面每位员工生成上班打卡记录，要符合各自岗位和老板任务，口吻像真实同事，第一人称，简短自然，彼此不要雷同。心情 1–5 分，大多数在 3–5，偶尔有人累或受阻也正常。
+status 只能是 working（工作中）、focus（专注中）、meeting（开会中）、blocked（受阻，需要老板决定或提供东西）之一，blocked 最多 2 人且要在 plan 里说清楚需要老板做什么。
+只返回 JSON 数组，每项：{"id":"","mood":4,"moodText":"一句话说今天心情（≤30字）","status":"working","plan":"今天具体要做的 1–3 件事（≤60字）"}
+员工：${JSON.stringify(list.map(brief))}`;
+  const out=await sample.json(prompt,{modelTier:"default"});
+  const arr=Array.isArray(out)?out:(out.items||[]);let n=0;
+  for(const r of arr){const s=list.find(x=>x.id===r.id);if(!s)continue;
+   const doc={id:s.id,date:TODAY,inAt:Date.now()-Math.floor(Math.random()*1200000),mood:Math.min(5,Math.max(1,+r.mood||3)),moodText:String(r.moodText||"").slice(0,80),status:ST[r.status]?r.status:"working",plan:String(r.plan||"").slice(0,160)};
+   att[TODAY+"_"+s.id]=doc;n++;render();
+   if(db)await db.doc("att/"+TODAY+"_"+s.id).set(doc);
+  }
+  msg(n+" 位员工已上班打卡。点任意员工查看今日计划。");
+ }catch(e){msg(e.code==="rate_limited"?"请求太频繁，稍后再试。":e.code==="not_granted"?"需要允许页面使用 Claude 才能生成打卡内容。":"打卡失败："+(e.message||e))}
+ busy=false;render();
+}
+
+async function checkOut(){
+ const list=STAFF.filter(s=>today(s.id)?.inAt&&!today(s.id)?.outAt);if(!list.length)return;
+ busy=true;render();msg("员工们正在写下班小结……");
+ try{
+  const prompt=`你在模拟预测市场创业公司里的 AI 员工下班打卡。今天是 ${TODAY}。根据每人早上的计划，写今天的工作小结，要具体、可信，有完成也有没完成的，没完成就说明原因和明天怎么接。
+只返回 JSON 数组，每项：{"id":"","summary":"今天完成了什么、卡在哪（≤80字）","progress":80,"moodEnd":4,"moodEndText":"下班时一句话心情（≤25字）"}
+progress 是对早上计划的完成度 0–100。
+员工：${JSON.stringify(list.map(s=>{const a=today(s.id);return{...brief(s),早上心情:a.mood,早上状态:ST[a.status]?.[0],早上计划:a.plan}}))}`;
+  const out=await sample.json(prompt,{modelTier:"default"});
+  const arr=Array.isArray(out)?out:(out.items||[]);let n=0;
+  for(const r of arr){const s=list.find(x=>x.id===r.id);if(!s)continue;
+   const doc={...today(s.id),outAt:Date.now(),summary:String(r.summary||"").slice(0,200),progress:Math.min(100,Math.max(0,Math.round(+r.progress||0))),moodEnd:Math.min(5,Math.max(1,+r.moodEnd||3)),moodEndText:String(r.moodEndText||"").slice(0,60)};
+   att[TODAY+"_"+s.id]=doc;n++;render();
+   if(db)await db.doc("att/"+TODAY+"_"+s.id).set(doc);
+  }
+  msg(n+" 位员工已下班打卡，经验值已更新。");
+ }catch(e){msg(e.code==="rate_limited"?"请求太频繁，稍后再试。":"下班打卡失败："+(e.message||e))}
+ busy=false;render();
+}
+
+document.getElementById("grid").addEventListener("click",e=>{const c=e.target.closest(".card");if(c)detail(c.dataset.id)});
+document.getElementById("dClose").onclick=()=>document.getElementById("dlg").close();
+document.getElementById("dlg").addEventListener("close",()=>{openId=null});
+document.getElementById("bIn").onclick=checkIn;
+document.getElementById("bOut").onclick=checkOut;
+render();
+msg("正在连接云端考勤记录……");
+
+const timer=setTimeout(()=>msg("云端记录加载较慢，可以先浏览员工资料。"),10000);
+(async()=>{
+ try{
+  sample=await claude.use("sample");
+  db=await claude.use("db");
+  if(!db){clearTimeout(timer);msg("登录后才能保存考勤记录。");render();return}
+  const since=new Date();since.setDate(since.getDate()-60);
+  db.collection("att").where("date",">=",ymd(since)).onSnapshot(snap=>{
+   clearTimeout(timer);att={};for(const d of snap.docs){const v=d.data();att[v.date+"_"+v.id]=v}
+   const n=STAFF.filter(s=>today(s.id)?.inAt).length;
+   if(!busy)msg(!sample?"":n===0?"今天还没有人打卡，点「全员上班打卡」开始新的一天。":n<17?"还有 "+(17-n)+" 位员工没到岗。":"");
+   render()},e=>{clearTimeout(timer);msg("读取考勤失败："+(e.message||e))});
+  db.collection("tasks").onSnapshot(snap=>{tasks={};for(const d of snap.docs){const v=d.data();tasks[v.id]=v}});
+ }catch(e){clearTimeout(timer);msg("云端连接失败："+(e.message||e))}
+ render();
+})();
+}
+</script>
+</body></html>
