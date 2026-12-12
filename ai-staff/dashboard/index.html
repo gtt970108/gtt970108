@@ -91,12 +91,28 @@ button:disabled{opacity:.5;cursor:default}
 .emp .s{font-size:12px;line-height:1.3;display:flex;align-items:center;gap:5px;margin-top:2px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .emp .s i{width:8px;height:8px;border-radius:50%;flex:none}
 .emp .m{font-size:12px;color:var(--gold);white-space:nowrap}
+.boss{padding:10px 12px 12px;border-bottom:1px solid var(--line);background:#fffaeb;max-height:40vh;overflow-y:auto}
+.boss h3{margin:0;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.boss h3 button{min-height:34px;font-size:13px;padding:0 10px;background:#fff}
+.boss .sum2{font-size:13px;color:#7a5b00;margin:6px 0 0}
+.boss .it{width:100%;text-align:start;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:start;padding:7px 9px;border-radius:10px;border:1px solid #f1dfaa;background:#fff;margin-top:6px;min-height:44px;font-size:13px;line-height:1.45}
+.boss .it b{font-weight:700}
+.k{display:inline-block;font-size:12px;font-weight:700;padding:1px 7px;border-radius:6px;color:#fff;white-space:nowrap}
+.k.approve{background:#d97706}.k.blocked{background:#dc2626}
+.boss .none{font-size:13px;color:var(--mute);margin:6px 0 0}
+.lb .bb.ap{background:#d97706;font-weight:700}
+.rp{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:6px}
+.rp h4{margin:0;font-size:15px}
+.rp p{margin:0;font-size:14px}
+.rp ul{margin:0;padding-inline-start:18px;font-size:14px}
 @media(max-width:860px){.main{grid-template-columns:1fr;height:auto}.view{height:62vh;min-height:420px}.side{border-inline-start:0;border-top:1px solid var(--line)}.list{max-height:60vh}.hint{display:none}}
 </style>
 <aside class="side" aria-label="员工名单">
  <div class="sh"><h2 id="oName">预测市场总部</h2><div class="sum"><div><b id="cIn">0</b><span>在岗</span></div><div><b id="cMeet">0</b><span>开会</span></div><div><b id="cBlk">0</b><span>受阻</span></div><div><b id="cMood">–</b><span>心情</span></div></div></div>
+ <div class="boss" id="boss"></div>
  <div class="list" id="list"></div>
 </aside>
+<dialog id="rdlg" aria-labelledby="rT"><div class="ch"><div><h2 id="rT">往期汇报</h2><div class="rl">每 3 小时一份：需要你审批的事、卡住的事、各办公室总结</div></div><button class="x" id="rClose">关闭</button></div><div class="cb" id="rBody"></div></dialog>
 </div>
 
 <style>
@@ -170,17 +186,17 @@ const ROLE={
 /* ---------- 两间办公室 ---------- */
 const OFF=[
  {key:"pm",name:"预测市场总部",pre:"AI",people:[
-  ["team-lead","team-lead","Ahmad Faizal|Faizal",0],["project-manager","project-manager","Nurul Aina|Aina",1],["software-engineer","software-engineer","Lim Wei Jie|Wei Jie",0],["mobile-engineer","mobile-engineer","Tan Mei Ling|Mei Ling",1],["blockchain-engineer","blockchain-engineer","Arjun Nair|Arjun",0],["ml-engineer","ml-engineer","Siti Aisyah|Aisyah",1],["devops-sre","devops-sre","Hafiz Rahman|Hafiz",0],["security-engineer","security-engineer","Wong Kah Hou|Kah Hou",0],["code-reviewer","code-reviewer","Rajesh Kumar|Rajesh",0],["qa-tester","qa-tester","Chong Pei Shan|Pei Shan",1],
-  ["market-curator","market-curator","Nur Izzati|Izzati",1],["resolution-oracle","resolution-oracle","Daniel Lee|Daniel",0],["quant-risk","quant-risk","Ong Jun Hao|Jun Hao",0],["research-analyst","research-analyst","Priya Devi|Priya",1],["compliance-officer","compliance-officer","Farah Nadia|Farah",1],["finance-controller","finance-controller","Teo Boon Keat|Boon Keat",0],["data-analyst","data-analyst","Yap Xin Yi|Xin Yi",1],["customer-support","customer-support","Aishah Zainal|Aishah",1],["web-scraper","web-scraper","Muthu Selvam|Muthu",0],
-  ["product-designer","product-designer","Chloe Ng|Chloe",1],["brand-designer","brand-designer","Amir Hakim|Amir",0],["content-writer","content-writer","Kavitha Ramasamy|Kavitha",1],["seo-specialist","seo-specialist","Low Chee Meng|Chee Meng",0],["social-media-creator","social-media-creator","Balqis Sofea|Balqis",1],["growth-community","growth-community","Haziq Iskandar|Haziq",0]],
+  ["team-lead","team-lead","陈志明",0],["project-manager","project-manager","林佩珊",1],["software-engineer","software-engineer","黄伟杰",0],["mobile-engineer","mobile-engineer","张美玲",1],["blockchain-engineer","blockchain-engineer","李俊豪",0],["ml-engineer","ml-engineer","王诗颖",1],["devops-sre","devops-sre","吴家伟",0],["security-engineer","security-engineer","刘建华",0],["code-reviewer","code-reviewer","郑国豪",0],["qa-tester","qa-tester","杨慧敏",1],
+  ["market-curator","market-curator","许雅婷",1],["resolution-oracle","resolution-oracle","谢文杰",0],["quant-risk","quant-risk","曾子轩",0],["research-analyst","research-analyst","蔡欣怡",1],["compliance-officer","compliance-officer","叶秀琴",1],["finance-controller","finance-controller","罗振华",0],["data-analyst","data-analyst","邱心怡",1],["customer-support","customer-support","何晓雯",1],["web-scraper","web-scraper","梁家辉",0],
+  ["product-designer","product-designer","苏慧琳",1],["brand-designer","brand-designer","卢嘉豪",0],["content-writer","content-writer","温雅琪",1],["seo-specialist","seo-specialist","方志强",0],["social-media-creator","social-media-creator","江可欣",1],["growth-community","growth-community","邓凯文",0]],
   rows:[[["指挥中心","#f6e7b8",["team-lead","project-manager"]],["研发中心","#d6e4fb",["software-engineer","mobile-engineer","blockchain-engineer","ml-engineer","devops-sre"]]],
    [["安全与质量","#f9dede",["security-engineer","code-reviewer","qa-tester"]],["数据与采集","#dbe9f7",["data-analyst","web-scraper"]],["客服","#d6f0f2",["customer-support"]]],
    [["预测市场中心","#fbe3d2",["market-curator","resolution-oracle","quant-risk","research-analyst","compliance-officer","finance-controller"]]],
    [["产品与增长","#ece3fa",["product-designer","brand-designer","content-writer","seo-specialist","social-media-creator","growth-community"]]]]},
  {key:"rs",name:"rstart 办公室",pre:"RS",people:[
-  ["rs-team-lead","team-lead","Kenneth Goh|Kenneth",0,"站点负责人"],["rs-liveops-manager","liveops-manager","Natasha Lim|Natasha",1],["rs-prize-pool-designer","prize-pool-designer","Azri Hamdan|Azri",0],["rs-merchandise-buyer","merchandise-buyer","Vanessa Chin|Vanessa",1],["rs-fulfillment-specialist","fulfillment-specialist","Syafiq Ismail|Syafiq",0],
-  ["rs-customer-support","customer-support","Hani Syuhada|Hani",1,"客服专员（白班）"],["rs-customer-support-2","customer-support","Vincent Tan|Vincent",0,"客服专员（夜班）"],["rs-ml-engineer","ml-engineer","Deepa Krishnan|Deepa",1,"AI 客服工程师"],["rs-fraud-analyst","fraud-analyst","Khairul Anuar|Khairul",0],["rs-finance-controller","finance-controller","Ng Siew Ling|Siew Ling",1,"财务对账"],["rs-compliance-officer","compliance-officer","Zarina Abdullah|Zarina",1],
-  ["rs-software-engineer","software-engineer","Ravi Shankar|Ravi",0,"全栈工程师"],["rs-qa-tester","qa-tester","Joanne Lau|Joanne",1],["rs-devops-sre","devops-sre","Faris Danial|Faris",0],["rs-security-engineer","security-engineer","Leong Kok Wai|Kok Wai",0],["rs-brand-designer","brand-designer","Mira Zulaikha|Mira",1,"美术与商品图"],["rs-social-media-creator","social-media-creator","Jason Yeoh|Jason",0,"内容与社媒"],["rs-data-analyst","data-analyst","Lavanya Raj|Lavanya",1]],
+  ["rs-team-lead","team-lead","洪启明",0,"站点负责人"],["rs-liveops-manager","liveops-manager","彭丽娟",1],["rs-prize-pool-designer","prize-pool-designer","钟浩然",0],["rs-merchandise-buyer","merchandise-buyer","赖佩玲",1],["rs-fulfillment-specialist","fulfillment-specialist","马伟强",0],
+  ["rs-customer-support","customer-support","宋晓琳",1,"客服专员（白班）"],["rs-customer-support-2","customer-support","傅星宇",0,"客服专员（夜班）"],["rs-ml-engineer","ml-engineer","姚雪儿",1,"AI 客服工程师"],["rs-fraud-analyst","fraud-analyst","胡振威",0],["rs-finance-controller","finance-controller","袁淑慧",1,"财务对账"],["rs-compliance-officer","compliance-officer","孔美珍",1],
+  ["rs-software-engineer","software-engineer","邝子豪",0,"全栈工程师"],["rs-qa-tester","qa-tester","甘慧仪",1],["rs-devops-sre","devops-sre","戴志伟",0],["rs-security-engineer","security-engineer","骆家明",0],["rs-brand-designer","brand-designer","潘欣妤",1,"美术与商品图"],["rs-social-media-creator","social-media-creator","余天乐",0,"内容与社媒"],["rs-data-analyst","data-analyst","庄思敏",1]],
   rows:[[["运营中心","#f6e7b8",["rs-team-lead","rs-liveops-manager","rs-prize-pool-designer"]],["商品与仓储","#d7f0e4",["rs-merchandise-buyer","rs-fulfillment-specialist"]]],
    [["客服中心","#d6f0f2",["rs-customer-support","rs-customer-support-2","rs-ml-engineer"]],["风控与财务","#f9dede",["rs-fraud-analyst","rs-finance-controller","rs-compliance-officer"]]],
    [["技术部","#d6e4fb",["rs-software-engineer","rs-qa-tester","rs-devops-sre","rs-security-engineer"]],["设计与数据","#ece3fa",["rs-brand-designer","rs-social-media-creator","rs-data-analyst"]]]]}];
@@ -199,7 +215,7 @@ let TODAY=ymd(new Date());const WK=()=>"日一二三四五六"[new Date().getDay
 const rank=v=>v>=95?"S":v>=90?"A":"B";
 const setDate=()=>{const d=new Date();TODAY=ymd(d);document.getElementById("today").textContent=d.getFullYear()+" 年 "+(d.getMonth()+1)+" 月 "+d.getDate()+" 日 · 星期"+WK()+" · 两间办公室共 "+STAFF.length+" 人"};setDate();
 
-let att={},tasks={},db=null,sample=null,busy=false,openId=null,portraits={},VIEW="pm";
+let reports=[],att={},tasks={},db=null,sample=null,busy=false,openId=null,portraits={},VIEW="pm";
 const today=id=>att[TODAY+"_"+id];
 const stOf=a=>!a||!a.inAt?"none":ST[a.status]&&a.status!=="none"?a.status:"working";
 const moodOf=a=>a&&a.inAt?a.mood||3:0;
@@ -208,7 +224,16 @@ let toastT;const msg=(t,keep)=>{const m=document.getElementById("toast");m.textC
 function counts(list){const ins=list.filter(s=>today(s.id)?.inAt);const ms=ins.map(s=>moodOf(today(s.id)));
  return{n:list.length,in:ins.length,meet:list.filter(s=>stOf(today(s.id))==="meeting").length,blk:list.filter(s=>stOf(today(s.id))==="blocked").length,mood:ms.length?(ms.reduce((a,b)=>a+b,0)/ms.length).toFixed(1):"–"}}
 function empRow(s){const a=today(s.id),st=stOf(a),m=moodOf(a);
- return `<button class="emp" data-id="${s.id}" ${openId===s.id?'aria-current="true"':""}>${portraits[s.id]?`<img src="${portraits[s.id]}" alt="">`:`<span class="ph"></span>`}<span><span class="n">${s.name}<small>${s.no}</small></span><span class="r">${s.role}</span><span class="s"><i style="background:${ST[st][1]}"></i>${ST[st][0]}${a?.now?" · "+esc(a.now):""}</span></span><span class="m">${m?"★".repeat(m):""}</span></button>`}
+ return `<button class="emp" data-id="${s.id}" ${openId===s.id?'aria-current="true"':""}>${portraits[s.id]?`<img src="${portraits[s.id]}" alt="">`:`<span class="ph"></span>`}<span><span class="n">${s.name}<small>${s.no}</small></span><span class="r">${s.role}</span><span class="s"><i style="background:${ST[st][1]}"></i>${ST[st][0]}${a?.now?" · "+esc(a.now):""}</span>${(()=>{const k=askOf(s);return k?`<span class="s"><span class="k ${k.kind}">${KIND[k.kind]}</span></span>`:""})()}</span><span class="m">${m?"★".repeat(m):""}</span></button>`}
+function askOf(s){const a=today(s.id);if(!a?.inAt)return null;if(a.ask&&a.ask.text)return{kind:a.ask.kind==="blocked"||stOf(a)==="blocked"?"blocked":"approve",text:a.ask.text};if(stOf(a)==="blocked"){const u=a.updates?.[a.updates.length-1];return{kind:"blocked",text:u?.text||a.now||"需要你处理"}}return null}
+const KIND={approve:"待你审批",blocked:"卡住了"};
+function renderBoss(list){const its=list.map(s=>({s,ask:askOf(s)})).filter(x=>x.ask).sort((a,b)=>(a.ask.kind==="blocked"?0:1)-(b.ask.kind==="blocked"?0:1));
+ const keys=VIEW==="all"?["pm","rs"]:[VIEW],r=reports[0],sm=r?keys.map(k=>r[k]?.summary?(VIEW==="all"?OFF.find(o=>o.key===k).name+"："+r[k].summary:r[k].summary):"").filter(Boolean).join(" "):"";
+ document.getElementById("boss").innerHTML=`<h3>待你处理 · ${its.length} 项<button id="rOpen">往期汇报</button></h3>${r?`<p class="sum2">${esc(r.time||"")} 汇报：${esc(sm)}</p>`:""}${its.length?its.map(({s,ask})=>`<button class="it" data-id="${s.id}"><span class="k ${ask.kind}">${KIND[ask.kind]}</span><span><b>${s.name}</b> · ${s.role}<br>${esc(ask.text)}</span></button>`).join(""):`<p class="none">目前没有需要你批的事，也没有人卡住。</p>`}`;
+ document.getElementById("rOpen").onclick=openReports}
+function openReports(){const b=document.getElementById("rBody");
+ b.innerHTML=reports.length?reports.map(r=>`<div class="rp"><h4>${esc(r.date||"")} ${esc(r.time||"")}</h4>${["pm","rs"].map(k=>r[k]?`<p><b>${OFF.find(o=>o.key===k).name}：</b>${esc(r[k].summary||"")}</p>${(r[k].items||[]).length?`<ul>${r[k].items.map(it=>`<li><span class="k ${it.kind==="blocked"?"blocked":"approve"}">${KIND[it.kind==="blocked"?"blocked":"approve"]}</span> ${esc(BY[it.id]?.name||it.id)}：${esc(it.text)}</li>`).join("")}</ul>`:""}`:"").join("")}</div>`).join(""):'<p class="note">还没有汇报记录。</p>';
+ document.getElementById("rdlg").showModal()}
 function render(){
  OFF.forEach(o=>{const c=counts(STAFF.filter(s=>s.o===o));document.getElementById("t"+o.key).textContent="在岗 "+c.in+"/"+c.n+(c.blk?" · "+c.blk+" 人受阻":"")});
  const cAll=counts(STAFF);document.getElementById("tall").textContent="在岗 "+cAll.in+"/"+cAll.n;
@@ -217,7 +242,7 @@ function render(){
  document.getElementById("cIn").textContent=c.in+"/"+c.n;document.getElementById("cMeet").textContent=c.meet;document.getElementById("cBlk").textContent=c.blk;document.getElementById("cMood").textContent=c.mood==="–"?"–":c.mood+"★";
  const L=document.getElementById("list"),top=L.scrollTop;
  L.innerHTML=(VIEW==="all"?OFF:[OFF.find(o=>o.key===VIEW)]).map(o=>(VIEW==="all"?`<div class="grp" style="color:var(--ink);font-size:15px">${o.name}</div>`:"")+o.rows.flat().map(([z,,ids])=>`<div class="grp">${z}</div>`+ids.map(id=>empRow(BY[id])).join("")).join("")).join("");
- L.scrollTop=top;
+ L.scrollTop=top;renderBoss(list);
  document.getElementById("bRun").disabled=busy||!sample;
  if(window.OFFICE)OFFICE.sync();
  if(openId&&document.activeElement?.id!=="tk")detail(openId,true);
@@ -233,7 +258,7 @@ function detail(id,keep){
  const ups=(a?.updates||[]).slice().reverse();const draft=keep?document.getElementById("tk")?.value:null;
  document.getElementById("dBody").innerHTML=`
  <section><h3>现在 · <span style="color:${ST[st][1]}">${ST[st][0]}</span>${m?` · <span style="color:var(--gold)">${"★".repeat(m)}${"☆".repeat(5-m)}</span> ${MOOD[m]}`:""}</h3>
- ${a?.inAt?`<div class="box">${a.now?`<b>正在做：</b>${esc(a.now)}<br>`:""}${a.moodText?esc(a.moodText)+"<br>":""}${a.plan?`<b>今日计划：</b>${esc(a.plan)}`:""}</div>`:`<div class="box">今天还没开始工作，下一轮汇报时会到岗。</div>`}</section>
+ ${(()=>{const k=askOf(s);return k?`<div class="box" style="background:#fff4d6;margin-bottom:8px"><span class="k ${k.kind}">${KIND[k.kind]}</span> ${esc(k.text)}</div>`:""})()}${a?.inAt?`<div class="box">${a.now?`<b>正在做：</b>${esc(a.now)}<br>`:""}${a.moodText?esc(a.moodText)+"<br>":""}${a.plan?`<b>今日计划：</b>${esc(a.plan)}`:""}</div>`:`<div class="box">今天还没开始工作，下一轮汇报时会到岗。</div>`}</section>
  ${ups.length?`<section><h3>今日工作日志</h3><div class="tl">${ups.map(u=>`<div><small>${hm(u.t)}</small>${esc(u.text)}</div>`).join("")}</div></section>`:""}
  ${a?.summary?`<section><h3>今日日报 · 完成度 <b>${esc(a.progress)}%</b></h3><div class="box">${esc(a.summary)}</div></section>`:""}
  <section><h3>掌握技能 <b>${s.skills.length}</b> 项</h3><div class="sks">${s.skills.map(([k,v])=>`<div class="sk"><span class="g ${rank(v)}">${rank(v)}</span><span>${k}</span><small>${v}</small><div class="bar"><i style="width:${v}%"></i></div></div>`).join("")}</div></section>
@@ -252,26 +277,30 @@ async function saveTask(){const t=document.getElementById("tk").value.trim(),m=d
 /* ---------- 一轮工作汇报 ---------- */
 async function runRound(auto){
  if(busy||!sample)return;busy=true;render();msg(auto?"员工们正在自动汇报……":"正在更新全员状态……",true);
- try{const d=new Date(),h=d.getHours(),now=pad(h)+":"+pad(d.getMinutes());let n=0;
+ try{const d=new Date(),h=d.getHours(),now=pad(h)+":"+pad(d.getMinutes());let n=0;const rep2={date:TODAY,time:now,at:Date.now()};
   for(const o of OFF){const list=STAFF.filter(s=>s.o===o);
-   const roster=list.map(s=>{const a=today(s.id);return{id:s.id,工号:s.no,姓名:s.name,职位:s.role,职责:s.duty,技能:s.skills.map(k=>k[0]).join("、"),老板任务:tasks[s.id]?.text||"无",上次状态:a?ST[stOf(a)][0]:"今天还没开始",上次在做:a?.now||"",今日计划:a?.plan||""}});
+   const roster=list.map(s=>{const a=today(s.id);return{id:s.id,工号:s.no,姓名:s.name,职位:s.role,职责:s.duty,技能:s.skills.map(k=>k[0]).join("、"),老板任务:tasks[s.id]?.text||"无",上次状态:a?ST[stOf(a)][0]:"今天还没开始",上次在做:a?.now||"",今日计划:a?.plan||"",上次待老板处理:a?.ask?.text||""}});
    const prompt=`你在模拟"${o.name}"里的 AI 员工团队，他们 24 小时在岗、按岗位轮流推进工作。现在是 ${TODAY} 星期${WK()} ${now}（马来西亚时间）。
 为每位员工生成这一轮（过去约 3 小时）的工作汇报，符合岗位、老板任务和上次在做的事，具体可信、第一人称、彼此不雷同。
-status 只能是 working、focus、meeting、break、blocked 之一：meeting 2–5 人；break 最多 2 人；blocked 最多 1 人，且 update 里写清需要老板决定或提供什么。凌晨 0–7 点以 focus 和值班类工作为主。
-mood 1–5，大多数 3–5。
-只返回 JSON 数组，每项：{"id":"","status":"working","mood":4,"moodText":"一句话心情（≤25字）","now":"正在做的事（≤18字）","update":"这一轮完成了什么（≤60字）"${h>=21?',"summary":"今日日报（≤80字）","progress":80':""}${roster.some(r=>!r.今日计划)?',"plan":"今日计划（≤50字，只给今日计划为空的人）"':""}}
+status 只能是 working、focus、meeting、break、blocked 之一：meeting 2–5 人；break 最多 2 人；blocked 最多 1 人。凌晨 0–7 点以 focus 和值班类工作为主。mood 1–5，大多数 3–5。
+ask 是需要老板处理的事：blocked 的人必须有 {"kind":"blocked","text":"卡在哪里、需要老板做什么（≤40字）"}；另外 0–3 人可以有 {"kind":"approve","text":"需要老板审批或拍板的事（≤40字）"}；其余人 ask 为 null。上次已有、还没解决的 ask 可以延续。
+只返回 JSON 对象：{"summary":"给老板的本轮总结：整体进展、风险、需要老板做的事（≤90字）","people":[{"id":"","status":"working","mood":4,"moodText":"一句话心情（≤25字）","now":"正在做的事（≤18字）","update":"这一轮完成了什么（≤60字）","ask":null${h>=21?',"summary":"今日日报（≤80字）","progress":80':""}${roster.some(r=>!r.今日计划)?',"plan":"今日计划（≤50字，只给今日计划为空的人）"':""}}]}
 员工：${JSON.stringify(roster)}`;
-   const out=await sample.json(prompt,{modelTier:"default"});const arr=Array.isArray(out)?out:(out.items||[]);
+   const out=await sample.json(prompt,{modelTier:"default"});const arr=Array.isArray(out)?out:(out.people||out.items||[]);rep2[o.key]={summary:String(out.summary||"").slice(0,200),items:[]};
    for(const r of arr){const s=BY[r.id];if(!s||s.o!==o)continue;const a=today(s.id)||{};const t=Date.now();
     const doc={id:s.id,date:TODAY,office:o.key,inAt:a.inAt||t,status:ST[r.status]&&r.status!=="none"?r.status:"working",mood:Math.min(5,Math.max(1,+r.mood||3)),moodText:String(r.moodText||"").slice(0,60),now:String(r.now||"").slice(0,40),plan:a.plan||String(r.plan||"").slice(0,120),updates:[...(a.updates||[]),{t,text:String(r.update||"").slice(0,140)}].slice(-12),lastAt:t};
+    if(r.ask&&r.ask.text){doc.ask={kind:r.ask.kind==="blocked"?"blocked":"approve",text:String(r.ask.text).slice(0,80)};rep2[o.key].items.push({id:s.id,...doc.ask})}else if(doc.status==="blocked"){doc.ask={kind:"blocked",text:String(r.update||"").slice(0,80)};rep2[o.key].items.push({id:s.id,...doc.ask})}
     if(r.summary){doc.summary=String(r.summary).slice(0,200);doc.progress=Math.min(100,Math.max(0,Math.round(+r.progress||0)))}else if(a.summary){doc.summary=a.summary;doc.progress=a.progress}
     att[TODAY+"_"+s.id]=doc;n++;render();if(db)await db.doc("att/"+TODAY+"_"+s.id).set(doc);await new Promise(r=>setTimeout(r,150))}}
+  if(db)await db.doc("reports/"+TODAY+"_"+now.replace(":","")).set(rep2);reports=[rep2,...reports];
   try{localStorage.setItem("aiRound","1")}catch(e){}
   msg(n+" 位员工已更新状态。");
  }catch(e){msg(e.code==="rate_limited"?"请求太频繁，稍后再试。":e.code==="not_granted"?"需要允许页面使用 Claude 才能生成汇报。":"更新失败："+(e.message||e))}
  busy=false;render()}
 
 document.getElementById("list").addEventListener("click",e=>{const c=e.target.closest("[data-id]");if(c)detail(c.dataset.id)});
+document.getElementById("boss").addEventListener("click",e=>{const c=e.target.closest("[data-id]");if(c)detail(c.dataset.id)});
+document.getElementById("rClose").onclick=()=>document.getElementById("rdlg").close();
 document.getElementById("dClose").onclick=()=>document.getElementById("dlg").close();
 document.getElementById("dlg").addEventListener("close",()=>{openId=null;document.querySelectorAll(".emp[aria-current]").forEach(b=>b.removeAttribute("aria-current"));window.OFFICE&&OFFICE.unfocus()});
 document.getElementById("bRun").onclick=()=>runRound(false);
@@ -414,7 +443,7 @@ try{const pr=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});pr
  pr.dispose();pr.forceContextLoss?.()}catch(e){portraits={}}
 
 function plate(a){const s=a.s,st=a.st||"none",e=a.el;e.pl.style.borderTopColor=s.color;e.dot.style.background=ST[st][1];e.root.classList.toggle("sel",a===SEL)}
-function bubble(a,text,alert){const b=a.el.bb;b.className="bb on"+(alert?" al":"");b.textContent=alert?"!":text;a.bubKey=alert?"!":text}
+function bubble(a,text,alert){const b=a.el.bb;b.className="bb on"+(alert==="ap"?" ap":alert?" al":"");b.textContent=alert==="ap"?"待批":alert?"!":text;a.bubKey=alert==="ap"?"?ap":alert?"!":text}
 function hideB(a){if(a.bubKey!==null){a.el.bb.className="bb";a.bubKey=null}}
 const AG={},LBL=document.getElementById("lbl");
 STAFF.forEach(s=>{const[x,y]=seatOf(s),m=makePerson(s,scene);m.root.visible=false;
@@ -433,7 +462,7 @@ const homeOf=a=>a.want==="meet"?meetSeat(a):a.want==="sofa"?a.o.sofaSeats[sofaSe
 const destOf=w=>w==="meet"?"meet":w==="sofa"?"sofa":"seat";
 
 function sync(){setDate();
- for(const s of STAFF){const a=AG[s.id],r=today(s.id),st=stOf(r);a.st=st;a.mood=moodOf(r);plate(a);
+ for(const s of STAFF){const a=AG[s.id],r=today(s.id),st=stOf(r);a.st=st;a.mood=moodOf(r);a.ask=askOf(s)?.kind;plate(a);
   const w=st==="none"?"gone":st==="meeting"?"meet":st==="break"?"sofa":"desk",was=a.want;a.want=w;if(w!=="sofa"&&!a.temp)a.sofa=null;
   if(first||RM){a.here=w!=="gone";if(a.here){const[x,y]=homeOf(a);a.x=x;a.y=y;a.mode=w==="sofa"?"rest":"seat"}else a.mode="gone";continue}
   if(w===was)continue;
@@ -473,6 +502,7 @@ function pose(a){const m=a.m,t=a.t;m.root.visible=a.here;if(!a.here){a.el.root.s
  m.phones.visible=a.st==="focus"&&atDesk;m.cup.visible=!!a.cup;
  const md=a.mood||3;m.mouth.rotation.z=md>=4?Math.PI:0;m.mouth.position.y=md>=4?-.1:-.17;m.mouth.scale.set(1,md===3?.25:1,1);
  if(a.st==="blocked"){if(a.bubKey!=="!")bubble(a,"",true)}
+ else if(a.ask==="approve"&&!(a.sayT>0)){if(a.bubKey!=="?ap")bubble(a,"","ap")}
  else if(a.sayT>0&&a.say){if(a.bubKey!==a.say)bubble(a,a.say)}
  else if(a===hover&&a.st!=="none"){const r=today(a.s.id),tx=r?(r.now||r.moodText||"").slice(0,18):"";if(tx){if(a.bubKey!==tx)bubble(a,tx)}else hideB(a)}else hideB(a);
  const top=seated?2.2:2.45;V.set(x,top,z);const far=cam.position.distanceTo(V);V.project(cam);const e=a.el.root;
@@ -541,6 +571,7 @@ const timer=setTimeout(()=>msg("云端记录加载较慢，可以先逛逛办公
   const n=STAFF.filter(s=>today(s.id)?.inAt).length;if(!busy)msg(n===0?"今天还没有汇报，点「立即更新状态」让大家开工，之后每 3 小时自动汇报。":"");render();
   if(firstSnap){firstSnap=false;let ok=false;try{ok=localStorage.getItem("aiRound")==="1"}catch(e){}const lastAt=Math.max(0,...STAFF.map(s=>today(s.id)?.lastAt||0));if(ok&&sample&&Date.now()-lastAt>3*3600e3)setTimeout(()=>runRound(true),1500)}
  },e=>{clearTimeout(timer);msg("读取记录失败："+(e.message||e))});
+ db.collection("reports").orderBy("at","desc").limit(16).onSnapshot(snap=>{reports=snap.docs.map(d=>d.data());render()},()=>{});
  db.collection("tasks").onSnapshot(snap=>{tasks={};for(const d of snap.docs){const v=d.data();tasks[v.id]=v}});
 }catch(e){clearTimeout(timer);msg("云端连接失败："+(e.message||e))}render()})();
 }
