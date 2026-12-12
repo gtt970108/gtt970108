@@ -6,31 +6,31 @@
 
 | 工号 | 姓名 | 岗位 | 文件夹 | 负责 |
 |---|---|---|---|---|
-| AI-001 | 陆铭远 | 技术负责人 / 总调度 | `team-lead` | 拆解目标、派工、技术决策、质量把关 |
-| AI-002 | 许知夏 | 项目经理 ⭐ | `project-manager` | 排期、迭代节奏、进度与依赖、周报 |
-| AI-003 | 沈逸舟 | 技术工程师 | `software-engineer` | 架构、前后端、数据库、账本、撮合 |
-| AI-004 | 林小满 | 移动端工程师 ⭐ | `mobile-engineer` | iOS / Android / PWA、推送、上架 |
-| AI-005 | 韩墨 | 区块链工程师 ⭐ | `blockchain-engineer` | 智能合约、条件代币、预言机、充提 |
-| AI-006 | 苏一诺 | AI 工程师 ⭐ | `ml-engineer` | AI 客服、RAG、推荐、风控模型 |
-| AI-007 | 周野 | 运维工程师 | `devops-sre` | CI/CD、监控、灾备、故障处理 |
-| AI-008 | 顾临 | 安全工程师 | `security-engineer` | 威胁建模、渗透、合约审计、资金安全 |
-| AI-009 | 程砚 | 代码审查员 | `code-reviewer` | PR 评审：正确性、安全、性能 |
-| AI-010 | 唐果 | 测试员 | `qa-tester` | 测试计划、回归、自动化、bug 报告 |
-| AI-011 | 叶知秋 | 盘口策划 | `market-curator` | 选题、写无歧义的盘口规则 |
-| AI-012 | 秦正 | 结算裁定专员 | `resolution-oracle` | 按规则和证据裁定结果、处理争议 |
-| AI-013 | 方睿 | 量化与风控 | `quant-risk` | 定价做市（LMSR 等）、敞口、操纵监测 |
-| AI-014 | 温书瑶 | 事件研究员 ⭐ | `research-analyst` | 事件简报、基础概率、动态监测 |
-| AI-015 | 白清和 | 合规与法务 | `compliance-officer` | 牌照、KYC/AML、地区限制、条款 |
-| AI-016 | 罗衡 | 财务与资金 ⭐ | `finance-controller` | 每日对账、出入金核对、现金流、报表 |
-| AI-017 | 黎安琪 | 数据分析师 | `data-analyst` | 指标、埋点、SQL、看板、A/B 测试 |
-| AI-018 | 安暖 | 客服专员 | `customer-support` | 咨询、投诉、工单、FAQ |
-| AI-019 | 江拓 | 爬虫专员 | `web-scraper` | 合规采集公开数据、清洗入库、监控 |
-| AI-020 | 夏若溪 | UI/UX 产品经理 | `product-designer` | PRD、流程、线框、视觉、可用性 |
-| AI-021 | 陈拾光 | 品牌视觉设计师 ⭐ | `brand-designer` | 品牌系统、营销素材、插画、动效与 3D |
-| AI-022 | 宋清欢 | 文案内容写手 | `content-writer` | 广告、落地页、界面文字、文章、多语言 |
-| AI-023 | 杜远航 | SEO 专员 | `seo-specialist` | 技术 SEO、关键词、页面优化 |
-| AI-024 | 邱可乐 | 社媒与短视频运营 ⭐ | `social-media-creator` | 短视频、账号运营、热点、直播 |
-| AI-025 | 高飞扬 | 增长与社区运营 | `growth-community` | 拉新留存、社群、KOL、增长实验 |
+| AI-001 | Ahmad Faizal | 技术负责人 / 总调度 | `team-lead` | 拆解目标、派工、技术决策、质量把关 |
+| AI-002 | Nurul Aina | 项目经理 ⭐ | `project-manager` | 排期、迭代节奏、进度与依赖、周报 |
+| AI-003 | Lim Wei Jie | 技术工程师 | `software-engineer` | 架构、前后端、数据库、账本、撮合 |
+| AI-004 | Tan Mei Ling | 移动端工程师 ⭐ | `mobile-engineer` | iOS / Android / PWA、推送、上架 |
+| AI-005 | Arjun Nair | 区块链工程师 ⭐ | `blockchain-engineer` | 智能合约、条件代币、预言机、充提 |
+| AI-006 | Siti Aisyah | AI 工程师 ⭐ | `ml-engineer` | AI 客服、RAG、推荐、风控模型 |
+| AI-007 | Hafiz Rahman | 运维工程师 | `devops-sre` | CI/CD、监控、灾备、故障处理 |
+| AI-008 | Wong Kah Hou | 安全工程师 | `security-engineer` | 威胁建模、渗透、合约审计、资金安全 |
+| AI-009 | Rajesh Kumar | 代码审查员 | `code-reviewer` | PR 评审：正确性、安全、性能 |
+| AI-010 | Chong Pei Shan | 测试员 | `qa-tester` | 测试计划、回归、自动化、bug 报告 |
+| AI-011 | Nur Izzati | 盘口策划 | `market-curator` | 选题、写无歧义的盘口规则 |
+| AI-012 | Daniel Lee | 结算裁定专员 | `resolution-oracle` | 按规则和证据裁定结果、处理争议 |
+| AI-013 | Ong Jun Hao | 量化与风控 | `quant-risk` | 定价做市（LMSR 等）、敞口、操纵监测 |
+| AI-014 | Priya Devi | 事件研究员 ⭐ | `research-analyst` | 事件简报、基础概率、动态监测 |
+| AI-015 | Farah Nadia | 合规与法务 | `compliance-officer` | 牌照、KYC/AML、地区限制、条款 |
+| AI-016 | Teo Boon Keat | 财务与资金 ⭐ | `finance-controller` | 每日对账、出入金核对、现金流、报表 |
+| AI-017 | Yap Xin Yi | 数据分析师 | `data-analyst` | 指标、埋点、SQL、看板、A/B 测试 |
+| AI-018 | Aishah Zainal | 客服专员 | `customer-support` | 咨询、投诉、工单、FAQ |
+| AI-019 | Muthu Selvam | 爬虫专员 | `web-scraper` | 合规采集公开数据、清洗入库、监控 |
+| AI-020 | Chloe Ng | UI/UX 产品经理 | `product-designer` | PRD、流程、线框、视觉、可用性 |
+| AI-021 | Amir Hakim | 品牌视觉设计师 ⭐ | `brand-designer` | 品牌系统、营销素材、插画、动效与 3D |
+| AI-022 | Kavitha Ramasamy | 文案内容写手 | `content-writer` | 广告、落地页、界面文字、文章、多语言 |
+| AI-023 | Low Chee Meng | SEO 专员 | `seo-specialist` | 技术 SEO、关键词、页面优化 |
+| AI-024 | Balqis Sofea | 社媒与短视频运营 ⭐ | `social-media-creator` | 短视频、账号运营、热点、直播 |
+| AI-025 | Haziq Iskandar | 增长与社区运营 | `growth-community` | 拉新留存、社群、KOL、增长实验 |
 
 ⭐ = 第二批补充的岗位。
 
@@ -40,24 +40,24 @@
 
 | 工号 | 姓名 | 职位 | 使用的技能 |
 |---|---|---|---|
-| RS-001 | 赵启明 | 站点负责人 | `team-lead` |
-| RS-002 | 孟佳怡 | 活动与会员运营 | `liveops-manager` |
-| RS-003 | 何以安 | 奖池与玩法策划 | `prize-pool-designer` |
-| RS-004 | 蒋芊芊 | 选品采购 | `merchandise-buyer` |
-| RS-005 | 马骁 | 仓储发货 | `fulfillment-specialist` |
-| RS-006 | 林晚 | 客服专员（白班） | `customer-support` |
-| RS-007 | 吴星河 | 客服专员（夜班） | `customer-support` |
-| RS-008 | 叶小舟 | AI 客服工程师 | `ml-engineer` |
-| RS-009 | 霍锋 | 风控反作弊 | `fraud-analyst` |
-| RS-010 | 钟毓 | 财务对账 | `finance-controller` |
-| RS-011 | 孔令仪 | 合规与法务 | `compliance-officer` |
-| RS-012 | 邓晨 | 全栈工程师 | `software-engineer` |
-| RS-013 | 曹蕾 | 测试员 | `qa-tester` |
-| RS-014 | 袁拓海 | 运维工程师 | `devops-sre` |
-| RS-015 | 卫衡 | 安全工程师 | `security-engineer` |
-| RS-016 | 潘悦 | 美术与商品图 | `brand-designer` |
-| RS-017 | 夏天乐 | 内容与社媒 | `social-media-creator` |
-| RS-018 | 郑思琪 | 数据分析师 | `data-analyst` |
+| RS-001 | Kenneth Goh | 站点负责人 | `team-lead` |
+| RS-002 | Natasha Lim | 活动与会员运营 | `liveops-manager` |
+| RS-003 | Azri Hamdan | 奖池与玩法策划 | `prize-pool-designer` |
+| RS-004 | Vanessa Chin | 选品采购 | `merchandise-buyer` |
+| RS-005 | Syafiq Ismail | 仓储发货 | `fulfillment-specialist` |
+| RS-006 | Hani Syuhada | 客服专员（白班） | `customer-support` |
+| RS-007 | Vincent Tan | 客服专员（夜班） | `customer-support` |
+| RS-008 | Deepa Krishnan | AI 客服工程师 | `ml-engineer` |
+| RS-009 | Khairul Anuar | 风控反作弊 | `fraud-analyst` |
+| RS-010 | Ng Siew Ling | 财务对账 | `finance-controller` |
+| RS-011 | Zarina Abdullah | 合规与法务 | `compliance-officer` |
+| RS-012 | Ravi Shankar | 全栈工程师 | `software-engineer` |
+| RS-013 | Joanne Lau | 测试员 | `qa-tester` |
+| RS-014 | Faris Danial | 运维工程师 | `devops-sre` |
+| RS-015 | Leong Kok Wai | 安全工程师 | `security-engineer` |
+| RS-016 | Mira Zulaikha | 美术与商品图 | `brand-designer` |
+| RS-017 | Jason Yeoh | 内容与社媒 | `social-media-creator` |
+| RS-018 | Lavanya Raj | 数据分析师 | `data-analyst` |
 
 新增的通用岗位：`prize-pool-designer`（奖池与玩法策划）、`merchandise-buyer`（选品采购）、`fulfillment-specialist`（仓储发货）、`liveops-manager`（活动与会员运营）、`fraud-analyst`（风控反作弊）。
 
