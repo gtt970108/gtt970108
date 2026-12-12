@@ -30,8 +30,8 @@ button:disabled{opacity:.5;cursor:default}
  <div><h1>AI 员工总部</h1><p id="today">今天</p></div>
  <div class="tabs" role="group" aria-label="切换办公室">
   <button data-v="pm" aria-pressed="true">预测市场总部<small id="tpm">25 人</small></button>
-  <button data-v="rs" aria-pressed="false">rstart 办公室<small id="trs">18 人</small></button>
-  <button data-v="all" aria-pressed="false">两边一起看<small id="tall">43 人</small></button>
+  <button data-v="rs" aria-pressed="false">rstart 办公室<small id="trs">3 人</small></button>
+  <button data-v="all" aria-pressed="false">两边一起看<small id="tall">28 人</small></button>
  </div>
  <div class="acts"><span class="auto"><i></i>上班 10:00–19:00 · 每 3 小时汇报</span><button class="pri" id="bRun">立即更新状态</button></div>
 </header>
@@ -194,12 +194,8 @@ const OFF=[
    [["预测市场中心","#fbe3d2",["market-curator","resolution-oracle","quant-risk","research-analyst","compliance-officer","finance-controller"]]],
    [["产品与增长","#ece3fa",["product-designer","brand-designer","content-writer","seo-specialist","social-media-creator","growth-community"]]]]},
  {key:"rs",name:"rstart 办公室",pre:"RS",people:[
-  ["rs-team-lead","team-lead","洪启明",0,"站点负责人"],["rs-liveops-manager","liveops-manager","彭丽娟",1],["rs-prize-pool-designer","prize-pool-designer","钟浩然",0],["rs-merchandise-buyer","merchandise-buyer","赖佩玲",1],["rs-fulfillment-specialist","fulfillment-specialist","马伟强",0],
-  ["rs-customer-support","customer-support","宋晓琳",1,"客服专员（白班）"],["rs-customer-support-2","customer-support","傅星宇",0,"客服专员（夜班）"],["rs-ml-engineer","ml-engineer","姚雪儿",1,"AI 客服工程师"],["rs-fraud-analyst","fraud-analyst","胡振威",0],["rs-finance-controller","finance-controller","袁淑慧",1,"财务对账"],["rs-compliance-officer","compliance-officer","孔美珍",1],
-  ["rs-software-engineer","software-engineer","邝子豪",0,"全栈工程师"],["rs-qa-tester","qa-tester","甘慧仪",1],["rs-devops-sre","devops-sre","戴志伟",0],["rs-security-engineer","security-engineer","骆家明",0],["rs-brand-designer","brand-designer","潘欣妤",1,"美术与商品图"],["rs-social-media-creator","social-media-creator","余天乐",0,"内容与社媒"],["rs-data-analyst","data-analyst","庄思敏",1]],
-  rows:[[["运营中心","#f6e7b8",["rs-team-lead","rs-liveops-manager","rs-prize-pool-designer"]],["商品与仓储","#d7f0e4",["rs-merchandise-buyer","rs-fulfillment-specialist"]]],
-   [["客服中心","#d6f0f2",["rs-customer-support","rs-customer-support-2","rs-ml-engineer"]],["风控与财务","#f9dede",["rs-fraud-analyst","rs-finance-controller","rs-compliance-officer"]]],
-   [["技术部","#d6e4fb",["rs-software-engineer","rs-qa-tester","rs-devops-sre","rs-security-engineer"]],["设计与数据","#ece3fa",["rs-brand-designer","rs-social-media-creator","rs-data-analyst"]]]]}];
+  ["rs-customer-support","customer-support","宋晓琳",1,"客服专员"],["rs-liveops-manager","liveops-manager","彭丽娟",1,"节日活动运营"],["rs-qa-tester","qa-tester","甘慧仪",1,"测试员（每日巡检）"]],
+  rows:[[["客服","#d6f0f2",["rs-customer-support"]],["节日活动","#f6e7b8",["rs-liveops-manager"]],["网站测试","#d6e4fb",["rs-qa-tester"]]]]}];
 
 const STAFF=[];
 OFF.forEach(o=>o.people.forEach(([id,slug,name,f,title],k)=>{const r=ROLE[slug];const[full,short]=name.split("|");STAFF.push({id,slug,o,no:o.pre+"-"+String(k+1).padStart(3,"0"),name:full,short:short||full,f,role:title||r[0],color:r[1],skills:r[2],tools:r[3],duty:r[4],i:STAFF.length})}));
@@ -313,7 +309,7 @@ OFF.forEach(o=>{o.desk={};o.zones=[];o.aisles=[];let maxX=0;
  o.rows.forEach((segs,r)=>{const y=200+r*180;o.aisles.push(y-80);let cx=160;
   segs.forEach(([label,col,ids])=>{const x0=cx-75;ids.forEach((id,k)=>{o.desk[id]=[cx+k*130,y];BY[id].stag=k%2});const x1=cx+(ids.length-1)*130+75;o.zones.push([x0,y-105,x1-x0,170,col,label]);maxX=Math.max(maxX,x1);cx=x1+40+75})});
  o.lastY=200+(o.rows.length-1)*180;o.bottom=o.lastY+80;o.aisles.push(o.bottom);
- o.W=maxX+260;o.H=o.lastY+400;o.corx=60;o.door=[60,o.H+40];
+ o.W=Math.max(maxX+260,1150);o.H=o.lastY+400;o.corx=60;o.door=[60,o.H+40];
  o.coffee=[o.W-70,240];o.cspots=[[o.W-165,190],[o.W-165,235],[o.W-165,280]];
  const ly=o.lastY+235;o.sofas=[[330,ly],[560,ly]];o.sofaSeats=[[270,ly],[330,ly],[390,ly],[500,ly],[560,ly],[620,ly]];o.ctable=[445,o.lastY+160];
  o.table=[o.W-360,o.lastY+235];o.meet=[0,1,2,3,4,5,6].map(k=>{const a=k/7*Math.PI*2-Math.PI/2;return[o.table[0]+Math.cos(a)*100,o.table[1]+Math.sin(a)*80]})});

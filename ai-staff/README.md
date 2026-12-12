@@ -34,32 +34,15 @@
 
 ⭐ = 第二批补充的岗位。
 
-## rstart 办公室（18 人）
+## rstart 办公室（3 人）
 
 技能文件是通用的，不绑定具体网站；下面只是这间办公室的人员安排。
 
 | 工号 | 姓名 | 职位 | 使用的技能 |
 |---|---|---|---|
-| RS-001 | 洪启明 | 站点负责人 | `team-lead` |
-| RS-002 | 彭丽娟 | 活动与会员运营 | `liveops-manager` |
-| RS-003 | 钟浩然 | 奖池与玩法策划 | `prize-pool-designer` |
-| RS-004 | 赖佩玲 | 选品采购 | `merchandise-buyer` |
-| RS-005 | 马伟强 | 仓储发货 | `fulfillment-specialist` |
-| RS-006 | 宋晓琳 | 客服专员（白班） | `customer-support` |
-| RS-007 | 傅星宇 | 客服专员（夜班） | `customer-support` |
-| RS-008 | 姚雪儿 | AI 客服工程师 | `ml-engineer` |
-| RS-009 | 胡振威 | 风控反作弊 | `fraud-analyst` |
-| RS-010 | 袁淑慧 | 财务对账 | `finance-controller` |
-| RS-011 | 孔美珍 | 合规与法务 | `compliance-officer` |
-| RS-012 | 邝子豪 | 全栈工程师 | `software-engineer` |
-| RS-013 | 甘慧仪 | 测试员 | `qa-tester` |
-| RS-014 | 戴志伟 | 运维工程师 | `devops-sre` |
-| RS-015 | 骆家明 | 安全工程师 | `security-engineer` |
-| RS-016 | 潘欣妤 | 美术与商品图 | `brand-designer` |
-| RS-017 | 余天乐 | 内容与社媒 | `social-media-creator` |
-| RS-018 | 庄思敏 | 数据分析师 | `data-analyst` |
-
-新增的通用岗位：`prize-pool-designer`（奖池与玩法策划）、`merchandise-buyer`（选品采购）、`fulfillment-specialist`（仓储发货）、`liveops-manager`（活动与会员运营）、`fraud-analyst`（风控反作弊）。
+| RS-001 | 宋晓琳 | 客服专员（AI 客服 10:00–19:00，处理不了转人工，每天汇总问题） | `customer-support` |
+| RS-002 | 彭丽娟 | 节日活动运营（按马来西亚本地节日和公共假期起草活动，保证平台盈利） | `liveops-manager` |
+| RS-003 | 甘慧仪 | 测试员（每天试玩网站、检查问题，需要改动的报备老板同意） | `qa-tester` |
 
 ## 员工看板
 
