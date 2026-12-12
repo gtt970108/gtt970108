@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI 员工总部</title>
-<meta name="claude:search" content="两间 AI 员工 3D 办公室：预测市场总部和 rstart 办公室，明亮整洁的俯视视角。带工号、姓名和职位的 Q 版员工 每天 10:00–19:00 上班，会在工位打字、倒咖啡、串门、在沙发休息、开会，每隔几小时自动更新工作状态和工作日志。右侧员工名单可上下滑动，点人物查看角色卡、全部技能和今日日志，给员工布置任务。类似模拟人生式的虚拟办公室。">
+<meta name="claude:search" content="AI 员工 3D 办公室：预测市场总部，明亮整洁的俯视视角。带工号、姓名和职位的 Q 版员工 每天 10:00–19:00 上班，会在工位打字、倒咖啡、串门、在沙发休息、开会，每隔几小时自动更新工作状态和工作日志。右侧员工名单可上下滑动，点人物查看角色卡、全部技能和今日日志，给员工布置任务。类似模拟人生式的虚拟办公室。">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--bg:#eef0f3;--card:#fff;--ink:#141a24;--mute:#667085;--line:#e3e6ec;--acc:#2563eb;--gold:#e0a400;--ok:#16a34a;--warn:#d97706;--bad:#dc2626}
@@ -30,8 +30,6 @@ button:disabled{opacity:.5;cursor:default}
  <div><h1>AI 员工总部</h1><p id="today">今天</p></div>
  <div class="tabs" role="group" aria-label="切换办公室">
   <button data-v="pm" aria-pressed="true">预测市场总部<small id="tpm">25 人</small></button>
-  <button data-v="rs" aria-pressed="false">rstart 办公室<small id="trs">6 人</small></button>
-  <button data-v="all" aria-pressed="false">两边一起看<small id="tall">31 人</small></button>
  </div>
  <div class="acts"><span class="auto"><i></i>上班 10:00–19:00 · 每 3 小时汇报</span><button class="pri" id="bRun">立即更新状态</button></div>
 </header>
@@ -192,12 +190,7 @@ const OFF=[
   rows:[[["指挥中心","#f6e7b8",["team-lead","project-manager"]],["研发中心","#d6e4fb",["software-engineer","mobile-engineer","blockchain-engineer","ml-engineer","devops-sre"]]],
    [["安全与质量","#f9dede",["security-engineer","code-reviewer","qa-tester"]],["数据与采集","#dbe9f7",["data-analyst","web-scraper"]],["客服","#d6f0f2",["customer-support"]]],
    [["预测市场中心","#fbe3d2",["market-curator","resolution-oracle","quant-risk","research-analyst","compliance-officer","finance-controller"]]],
-   [["产品与增长","#ece3fa",["product-designer","brand-designer","content-writer","seo-specialist","social-media-creator","growth-community"]]]]},
- {key:"rs",name:"rstart 办公室",pre:"RS",people:[
-  ["rs-customer-support","customer-support","宋晓琳",1,"客服专员"],["rs-liveops-manager","liveops-manager","彭丽娟",1,"节日活动运营"],["rs-finance-controller","finance-controller","袁淑慧",1,"财务与风控"],
-  ["rs-qa-tester","qa-tester","甘慧仪",1,"测试员（每日试玩）"],["rs-software-engineer","software-engineer","邓晨",0,"技术员（修 bug）"],["rs-code-reviewer","code-reviewer","骆家明",0,"检查员"]],
-  rows:[[["客服与活动","#d6f0f2",["rs-customer-support","rs-liveops-manager"]],["财务与风控","#f9dede",["rs-finance-controller"]]],
-   [["技术部","#d6e4fb",["rs-qa-tester","rs-software-engineer","rs-code-reviewer"]]]]}];
+   [["产品与增长","#ece3fa",["product-designer","brand-designer","content-writer","seo-specialist","social-media-creator","growth-community"]]]]}];
 
 const STAFF=[];
 OFF.forEach(o=>o.people.forEach(([id,slug,name,f,title],k)=>{const r=ROLE[slug];const[full,short]=name.split("|");STAFF.push({id,slug,o,no:o.pre+"-"+String(k+1).padStart(3,"0"),name:full,short:short||full,f,role:title||r[0],color:r[1],skills:r[2],tools:r[3],duty:r[4],i:STAFF.length})}));
@@ -212,7 +205,7 @@ const hm=t=>{if(!t)return"–";const d=new Date(t);return pad(d.getHours())+":"+
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let TODAY=ymd(new Date());const WK=()=>"日一二三四五六"[new Date().getDay()];
 const rank=v=>v>=95?"S":v>=90?"A":"B";
-const setDate=()=>{const d=new Date();TODAY=ymd(d);document.getElementById("today").textContent=d.getFullYear()+" 年 "+(d.getMonth()+1)+" 月 "+d.getDate()+" 日 · 星期"+WK()+" · 两间办公室共 "+STAFF.length+" 人"};setDate();
+const setDate=()=>{const d=new Date();TODAY=ymd(d);document.getElementById("today").textContent=d.getFullYear()+" 年 "+(d.getMonth()+1)+" 月 "+d.getDate()+" 日 · 星期"+WK()+" · 共 "+STAFF.length+" 位员工"};setDate();
 
 let reports=[],att={},tasks={},db=null,sample=null,busy=false,openId=null,portraits={},VIEW="pm";
 const today=id=>att[TODAY+"_"+id];
@@ -235,7 +228,7 @@ function openReports(){const b=document.getElementById("rBody");
  document.getElementById("rdlg").showModal()}
 function render(){
  OFF.forEach(o=>{const c=counts(STAFF.filter(s=>s.o===o));document.getElementById("t"+o.key).textContent="在岗 "+c.in+"/"+c.n+(c.blk?" · "+c.blk+" 人受阻":"")});
- const cAll=counts(STAFF);document.getElementById("tall").textContent="在岗 "+cAll.in+"/"+cAll.n;
+ const cAll=counts(STAFF),tAll=document.getElementById("tall");if(tAll)tAll.textContent="在岗 "+cAll.in+"/"+cAll.n;
  const list=VIEW==="all"?STAFF:STAFF.filter(s=>s.o.key===VIEW),c=counts(list);
  document.getElementById("oName").textContent=VIEW==="all"?"全部员工":OFF.find(o=>o.key===VIEW).name;
  document.getElementById("cIn").textContent=c.in+"/"+c.n;document.getElementById("cMeet").textContent=c.meet;document.getElementById("cBlk").textContent=c.blk;document.getElementById("cMood").textContent=c.mood==="–"?"–":c.mood+"★";
@@ -315,8 +308,8 @@ OFF.forEach(o=>{o.desk={};o.zones=[];o.aisles=[];let maxX=0;
  o.coffee=[o.W-70,240];o.cspots=[[o.W-165,190],[o.W-165,235],[o.W-165,280]];
  const ly=o.lastY+235;o.sofas=[[330,ly],[560,ly]];o.sofaSeats=[[270,ly],[330,ly],[390,ly],[500,ly],[560,ly],[620,ly]];o.ctable=[445,o.lastY+160];
  o.table=[o.W-360,o.lastY+235];o.meet=[0,1,2,3,4,5,6].map(k=>{const a=k/7*Math.PI*2-Math.PI/2;return[o.table[0]+Math.cos(a)*100,o.table[1]+Math.sin(a)*80]})});
-OFF[0].ox=0;OFF[1].ox=OFF[0].W+360;
-const TOTW=OFF[1].ox+OFF[1].W,MAXH=Math.max(...OFF.map(o=>o.H)),CX=TOTW/2,CZ=MAXH/2;
+{let x=0;for(const o of OFF){o.ox=x;x+=o.W+360}}
+const TOTW=OFF[OFF.length-1].ox+OFF[OFF.length-1].W,MAXH=Math.max(...OFF.map(o=>o.H)),CX=TOTW/2,CZ=MAXH/2;
 const w3=(o,x,y)=>[(o.ox+x-CX)/PX,(y-CZ)/PX];
 const seatOf=s=>{const[x,y]=s.o.desk[s.id];return[x,y-38]};
 
@@ -385,7 +378,7 @@ OFF.forEach(o=>{
  o.meet.forEach(([x,y])=>{const[px,pz]=w3(o,x,y);cyl(.3,.3,.1,0x9aa3b2,px,.46,pz);cyl(.04,.04,.42,0x6b6f78,px,.22,pz)});
  [[30,30],[o.W-30,o.H-30],[o.W-30,440],[30,o.H-140],[o.W*.45,o.H-30]].forEach(([x,y])=>plant(o,x,y,1.15));
 });
-{const[gx,gz]=w3(OFF[1],-180,MAXH/2);flat(7,MAXH/PX-4,STD(0xcfe3c8,{roughness:1}),gx,gz,.005);for(let k=0;k<5;k++)plant(OFF[1],-180,120+k*(MAXH-240)/4,1.5)}
+if(OFF[1]){const[gx,gz]=w3(OFF[1],-180,MAXH/2);flat(7,MAXH/PX-4,STD(0xcfe3c8,{roughness:1}),gx,gz,.005);for(let k=0;k<5;k++)plant(OFF[1],-180,120+k*(MAXH-240)/4,1.5)}
 
 function drawScreen(o){const g=o.screen.image.getContext("2d"),list=STAFF.filter(s=>s.o===o),c=counts(list);g.fillStyle="#0f1724";g.fillRect(0,0,1024,400);
  g.fillStyle="#fff";g.font=`700 40px ${FONT}`;g.fillText("实时状态",30,58);g.fillStyle="#8ea0bd";g.font=`500 28px ${FONT}`;g.fillText(TODAY,780,58);
@@ -519,7 +512,7 @@ const hRing=mk(new T.RingGeometry(.55,.66,48),new T.MeshBasicMaterial({color:0x2
 const sRing=mk(new T.RingGeometry(.6,.78,48),new T.MeshBasicMaterial({color:0x2563eb,transparent:true,opacity:.9,side:T.DoubleSide,depthWrite:false}),0,.05,0,scene,false);sRing.rotation.x=-Math.PI/2;sRing.visible=false;
 
 const VIEWS={};function mkView(o){const[cx,cz]=w3(o,o.W/2,o.H/2+40),Wu=o.W/PX;return{pos:new T.Vector3(cx,Wu*.72,cz+Wu*.66),tgt:new T.Vector3(cx,0,cz)}}
-VIEWS.pm=mkView(OFF[0]);VIEWS.rs=mkView(OFF[1]);{const Wu=TOTW/PX;VIEWS.all={pos:new T.Vector3(0,Wu*.55,Wu*.5),tgt:new T.Vector3(0,0,1)}}
+OFF.forEach(o=>VIEWS[o.key]=mkView(o));{const Wu=TOTW/PX;VIEWS.all={pos:new T.Vector3(0,Wu*.55,Wu*.5),tgt:new T.Vector3(0,0,1)}}
 let fly=null,back=null;
 function flyTo(pos,tgt,dur=1.2){if(RM){cam.position.copy(pos);ctl.target.copy(tgt);return}fly={p0:cam.position.clone(),t0:ctl.target.clone(),p1:pos.clone(),t1:tgt.clone(),t:0,dur}}
 function view(v){back=null;flyTo(VIEWS[v].pos,VIEWS[v].tgt,1.4)}

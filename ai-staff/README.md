@@ -1,19 +1,18 @@
 # AI 员工团队（ai-staff）
 
-一套通用的 AI 员工技能（30 个岗位），分配到两间办公室：每个员工是一个独立的 Skill（`skills/<岗位>/SKILL.md`），写明职责、工作流程、交付格式、红线和常用工具。内容不绑定任何具体网站或项目，可用于任何新业务（包括预测市场网站）。
+一套通用的 AI 员工技能（30 个岗位）：每个员工是一个独立的 Skill（`skills/<岗位>/SKILL.md`），写明职责、工作流程、交付格式、红线和常用工具。内容不绑定任何具体网站或项目，可用于任何新业务（包括预测市场网站）。
 
-## 两间办公室分开管理
+## 办公室
 
 | 办公室 | 员工名单与分工 |
 |---|---|
 | 预测市场总部（25 人） | [offices/prediction-market/README.md](offices/prediction-market/README.md) |
-| rstart 办公室（6 人） | [offices/rstart/README.md](offices/rstart/README.md) |
 
-两边的员工、工号（AI-xxx / RS-xxx）和汇报完全分开，互不混用。`skills/` 里的技能文件是通用的，不绑定任何网站。
+`skills/` 里的技能文件是通用的，不绑定任何网站。
 
 ## 员工看板
 
-`dashboard/index.html` 是两间办公室的 3D 看板：员工 24 小时在岗，每 3 小时汇报一次工作状态，可以查看心情、工作日志和掌握的技能。
+`dashboard/index.html` 是预测市场总部的 3D 看板：员工 24 小时在岗，每 3 小时汇报一次工作状态，可以查看心情、工作日志和掌握的技能。
 
 ## 协作关系
 
