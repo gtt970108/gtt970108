@@ -1,208 +1,215 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI 员工看板</title>
-<meta name="claude:search" content="AI 员工团队的 3D 办公室考勤看板。上帝视角俯看整层办公室，AI 员工小人会走进来坐到工位打字、倒咖啡、串门、开会、下班离开；每天上班和下班打卡，显示心情、工作状态、等级和技能，老板可以给每个人布置任务。类似模拟人生式的虚拟办公室。">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+<title>AI 员工总部</title>
+<meta name="claude:search" content="AI 员工团队的 3D 游戏风格办公室。上帝视角俯看夜景总部大楼的一层，25 位带工号和姓名的 Q 版 AI 员工会走进来坐到工位打字、倒咖啡、串门、在沙发休息、开会、下班离开；每天上下班打卡，显示心情、工作状态和掌握的技能，点角色打开角色卡查看全部技能、布置任务。类似模拟人生和游戏角色面板。">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@500;700;800&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#fff,#1d1f22);--ink:light-dark(#111,#eceef0);--mute:light-dark(#5d6168,#9ba0a8);--line:light-dark(#d3d5d9,#2e3136);--acc:#ff4f00;--ok:light-dark(#17803d,#4ade80);--warn:light-dark(#b45309,#fbbf24);--bad:light-dark(#b91c1c,#f87171)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:dark;--bg:#070a12;--panel:rgba(12,17,30,.78);--line:rgba(120,170,255,.22);--ink:#eef2ff;--mute:#93a0bf;--gold:#f5c451;--cyan:#46e0ff;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,"Noto Sans SC",system-ui,sans-serif;overflow-x:clip}
-button{font:inherit;cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 16px}
-button:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:500}
-button:disabled{opacity:.5;cursor:default}
-.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans SC","Exo 2",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;cursor:pointer;min-height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(20,28,48,.85);color:var(--ink);padding:0 16px}
+button:focus-visible,textarea:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.gold{background:linear-gradient(180deg,#ffd978,#e0a52c);border-color:#ffe3a1;color:#2a1a00;font-weight:900;box-shadow:0 0 18px rgba(245,196,81,.45),inset 0 1px 0 rgba(255,255,255,.6)}
+.num{font-family:"Exo 2","Noto Sans SC",sans-serif}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 
 <style>
-header{background:#111;color:#eceef0;padding:22px 0 20px}
-header .wrap{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between}
-h1{font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0;font-weight:700}
-.sub{color:#9ba0a8;margin:6px 0 0;font-size:15px}
-.acts{display:flex;gap:10px;flex-wrap:wrap}
-header button{background:#1d1f22;color:#eceef0;border-color:#2e3136}
-header button.pri{background:var(--acc);border-color:var(--acc)}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border-bottom:1px solid var(--line)}
-.stats div{background:var(--card);padding:14px 16px}
-.stats b{display:block;font-size:30px;line-height:1.1;font-weight:700}
-.stats span{color:var(--mute);font-size:14px}
-@media(max-width:640px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
-#msg{margin:14px 0 0;padding:12px 16px;border-radius:10px;background:var(--card);border:1px solid var(--line);display:none}
-#msg.on{display:block}
+.stage{position:relative;height:clamp(560px,86vh,940px);overflow:hidden;background:radial-gradient(ellipse at 50% 20%,#1a2340,#070a12 70%)}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.hud{position:absolute;pointer-events:none;z-index:2}
+.hud>*{pointer-events:auto}
+.pan{background:var(--panel);border:1px solid var(--line);border-radius:16px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.tl{left:14px;top:14px;padding:14px 16px;max-width:min(430px,calc(100% - 28px))}
+.tl h1{margin:0;font-size:clamp(24px,3.4vw,34px);line-height:1.05;font-weight:900;background:linear-gradient(180deg,#fff,#ffd978);-webkit-background-clip:text;background-clip:text;color:transparent}
+.tl p{margin:4px 0 10px;color:var(--mute);font-size:14px}
+.st{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.st b{display:block;font-size:22px;line-height:1.1;font-weight:800;color:var(--gold)}
+.st span{font-size:13px;color:var(--mute)}
+.tr{right:14px;top:14px;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.tr .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.tr .row button{font-size:14px}
+#toast{left:50%;top:14px;transform:translateX(-50%);padding:10px 16px;font-size:14px;display:none;max-width:min(520px,calc(100% - 28px));text-align:center}
+#toast.on{display:block}
+@media(max-width:760px){.tr{top:auto;bottom:112px;right:10px}.tl{left:10px;top:10px;padding:10px 12px}.st b{font-size:18px}#toast{top:auto;bottom:170px}}
+.lbl{position:absolute;inset:0;pointer-events:none;z-index:1;overflow:hidden}
+.lb{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:4px;white-space:nowrap;will-change:transform}
+.lb .pl{display:flex;align-items:center;gap:6px;padding:2px 10px 2px 8px;border-radius:999px;background:rgba(9,13,26,.84);border:1px solid rgba(120,170,255,.4);border-left-width:4px;font-size:13px;line-height:1.35;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+.lb .pl i{width:9px;height:9px;border-radius:50%;flex:none}
+.lb .pl b,.lb .pl em{display:none;font-style:normal;font-family:"Exo 2","Noto Sans SC";font-size:12px}
+.lb .pl b{color:var(--gold)}.lb .pl em{color:var(--cyan)}
+.lb .ex{display:none;font-size:12px;color:#c3cde6;background:rgba(9,13,26,.72);padding:1px 9px;border-radius:8px}
+.lb.near .pl b,.lb.near .pl em{display:inline}.lb.near .ex{display:block}
+.lb.sel .pl{border-color:var(--gold);box-shadow:0 0 16px rgba(245,196,81,.65)}
+.lb .bb{display:none;max-width:200px;overflow:hidden;text-overflow:ellipsis;background:#fff;color:#141a2c;font-size:13px;font-weight:500;padding:5px 12px;border-radius:14px;position:relative;box-shadow:0 6px 16px rgba(0,0,0,.35)}
+.lb .bb.on{display:block}
+.lb .bb.al{width:32px;height:32px;padding:0;border-radius:50%;background:radial-gradient(#ff8080,#dc2626);color:#fff;font-weight:900;font-size:20px;display:grid;place-items:center;box-shadow:0 0 18px rgba(248,113,113,.8)}
 </style>
-<header><div class="wrap">
- <div><h1>AI 员工看板</h1><p class="sub" id="today">今天</p></div>
- <div class="acts"><button class="pri" id="bIn">全员上班打卡</button><button id="bOut">全员下班打卡</button></div>
-</div></header>
-<div class="stats"><div><b id="sIn">0/17</b><span>已到岗</span></div><div><b id="sOut">0</b><span>已下班</span></div><div><b id="sMood">–</b><span>平均心情（满分 5）</span></div><div><b id="sLv">–</b><span>团队平均等级</span></div></div>
-<div class="wrap"><p id="msg" role="status"></p></div>
+<section class="stage" id="stage">
+ <canvas id="cv" aria-label="3D 办公室：25 位 AI 员工的工位，点员工打开角色卡" role="img"></canvas>
+ <div class="lbl" id="lbl" aria-hidden="true"></div>
+ <div class="hud pan tl">
+  <h1>AI 员工总部</h1><p id="today">今天</p>
+  <div class="st"><div><b class="num" id="sIn">0/25</b><span>已到岗</span></div><div><b class="num" id="sOut">0</b><span>已下班</span></div><div><b class="num" id="sMood">–</b><span>平均心情</span></div><div><b class="num" id="sSk">0</b><span>技能总数</span></div></div>
+ </div>
+ <div class="hud tr">
+  <div class="row"><button class="gold" id="bIn">全员上班打卡</button><button id="bOut">全员下班打卡</button></div>
+  <div class="row"><button id="vReset">总览</button><button id="vTop">俯视</button></div>
+ </div>
+ <div class="hud pan" id="toast" role="status"></div>
+</section>
 
 <style>
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;padding:18px 0 40px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;text-align:start;min-height:0;cursor:pointer;color:var(--ink)}
-.card:hover{border-color:var(--acc)}
-.top{display:flex;gap:12px;align-items:center}
-.av{width:48px;height:48px;border-radius:12px;display:grid;place-items:center;color:#fff;font-weight:700;font-size:17px;flex:none;position:relative}
-.dot{position:absolute;right:-3px;bottom:-3px;width:14px;height:14px;border-radius:50%;border:3px solid var(--card);background:#9ba0a8}
-.nm{font-weight:700;font-size:16px;line-height:1.25}
-.rl{color:var(--mute);font-size:13px}
-.lv{margin-inline-start:auto;text-align:end;font-size:13px;color:var(--mute);flex:none}
-.lv b{display:block;color:var(--ink);font-size:18px}
-.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
-.row{display:flex;justify-content:space-between;gap:8px;font-size:14px}
-.st{font-weight:500}
-.mood{font-size:14px;color:var(--mute);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.chips{display:flex;flex-wrap:wrap;gap:6px}
-.chips span{font-size:13px;padding:2px 8px;border-radius:999px;background:light-dark(#f1f2f4,#26292d);color:var(--mute)}
-.note{color:var(--mute);font-size:13px;margin:0 0 4px}
+.party{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:10px 14px 12px;background:linear-gradient(0deg,rgba(7,10,18,.95),rgba(7,10,18,0));display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity}
+.pc{flex:none;width:76px;min-height:96px;padding:6px 4px 4px;display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:14px;background:rgba(18,25,44,.85);border:1px solid var(--line);scroll-snap-align:start;position:relative}
+.pc:hover{border-color:var(--gold)}
+.pc img,.pc .ph{width:52px;height:52px;border-radius:12px;background:#1b2440;display:block}
+.pc i{position:absolute;top:6px;right:8px;width:11px;height:11px;border-radius:50%;border:2px solid #0b0f1c}
+.pc small{font-size:13px;line-height:1.2;white-space:nowrap}
+.pc em{font-style:normal;font-size:12px;color:var(--mute);line-height:1}
+.pc.off img{filter:grayscale(1) brightness(.6)}
 </style>
-<style>
-.office{margin:16px 0 10px;border-radius:16px;overflow:hidden;background:#2a2622;border:1px solid var(--line)}
-.ov{overflow-x:auto}
-#cv{display:block;width:100%;aspect-ratio:16/10;cursor:grab;touch-action:none}
-@media(max-width:600px){#cv{aspect-ratio:4/5}}
-.vbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}.vbar span{color:var(--mute);font-size:14px}
-#tip{position:fixed;pointer-events:none;background:#111;color:#eee;font-size:13px;padding:6px 10px;border-radius:8px;display:none;z-index:5;max-width:260px}
-.roster{display:flex;flex-wrap:wrap;gap:8px;padding:6px 0 40px}
-.roster button{display:flex;align-items:center;gap:8px;font-size:14px;padding:0 12px;min-height:40px}
-.roster i{width:10px;height:10px;border-radius:50%;flex:none}
-.roster small{color:var(--mute)}
-</style>
-<main class="wrap">
- <div class="office"><canvas id="cv" aria-label="3D 办公室：17 位 AI 员工的工位，点员工查看详情" role="img"></canvas></div>
- <div class="vbar"><button id="vReset">默认视角</button><button id="vTop">正上方俯视</button><span>拖动旋转 · 滚轮或双指缩放 · 右键拖动平移 · 点员工看详情</span></div>
- <div class="roster" id="grid"></div>
-</main>
-<div id="tip"></div>
+<script>document.getElementById("stage").insertAdjacentHTML("beforeend",'<nav class="party" id="party" aria-label="员工名单"></nav><div class="hud pan" id="load" style="left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 18px">正在搭建办公室…</div>')</script>
 
 <style>
-dialog{border:0;border-radius:16px;padding:0;width:min(640px,100% - 24px);max-height:calc(100% - 24px);background:var(--card);color:var(--ink)}
-dialog::backdrop{background:rgb(0 0 0/.5)}
-.dh{display:flex;gap:14px;align-items:center;padding:18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card);z-index:1}
-.dh .av{width:60px;height:60px;font-size:20px}
-.db{padding:18px;display:grid;gap:20px}
-.db h3{margin:0 0 8px;font-size:15px}
-.sk{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 3em;gap:10px;align-items:center;font-size:14px;margin-bottom:6px}
-.log{display:grid;gap:8px;font-size:14px}
-.log div{padding:10px 12px;border-radius:10px;background:light-dark(#f4f5f6,#232529)}
-.log small{color:var(--mute);display:block}
-.hist{display:flex;gap:4px}.hist i{flex:1;height:26px;border-radius:4px;background:var(--line)}.hist i.y{background:var(--acc)}.hist i.h{background:light-dark(#ffb38f,#8a3a17)}
-textarea{width:100%;min-height:80px;font:16px/1.5 inherit;font-family:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
-.x{margin-inline-start:auto}
+dialog{border:1px solid rgba(245,196,81,.5);border-radius:20px;padding:0;width:min(720px,100% - 20px);max-height:calc(100% - 20px);background:linear-gradient(180deg,#121a30,#0a0f1d);color:var(--ink);box-shadow:0 0 40px rgba(245,196,81,.25)}
+dialog::backdrop{background:rgba(3,6,14,.35)}
+.ch{display:flex;gap:16px;align-items:center;padding:18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#111a2f;z-index:1}
+.ch img{width:84px;height:84px;border-radius:18px;border:2px solid var(--gold);background:#1b2440;flex:none}
+.ch .id{font-size:14px;color:var(--gold);font-weight:800}
+.ch h2{margin:0;font-size:26px;line-height:1.1}
+.ch .rl{color:var(--mute);font-size:14px}
+.ch .x{margin-inline-start:auto;flex:none}
+.cb{padding:18px;display:grid;gap:22px}
+.cb h3{margin:0 0 10px;font-size:16px;display:flex;align-items:center;gap:8px}
+.cb h3 b{color:var(--gold)}
+.sks{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.sk{padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line);display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center}
+.sk .r{grid-row:span 2;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-weight:900;font-family:"Exo 2";font-size:17px}
+.sk .r.S{background:linear-gradient(180deg,#ffd978,#e0a52c);color:#2a1a00}.sk .r.A{background:#7c3aed;color:#fff}.sk .r.B{background:#0e7490;color:#fff}
+.sk span{font-size:14px;font-weight:500}.sk small{color:var(--mute);font-family:"Exo 2"}
+.sk .bar{grid-column:2/4;height:5px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}.sk .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--cyan),var(--gold))}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips span{font-size:13px;padding:3px 10px;border-radius:999px;background:rgba(70,224,255,.1);border:1px solid rgba(70,224,255,.3);color:#bfefff}
+.log{display:grid;gap:8px;font-size:14px}.log div{padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)}.log small{color:var(--mute);display:block}
+.hist{display:flex;gap:4px}.hist i{flex:1;height:24px;border-radius:5px;background:rgba(255,255,255,.08)}.hist i.y{background:var(--gold)}.hist i.h{background:rgba(245,196,81,.4)}
+textarea{width:100%;min-height:80px;font:16px/1.5 "Noto Sans SC",sans-serif;padding:10px;border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.3);color:var(--ink)}
+.note{color:var(--mute);font-size:13px;margin:0 0 6px}
 </style>
-<dialog id="dlg" aria-labelledby="dName"><div class="dh"><div class="av" id="dAv"></div><div><div class="nm" id="dName"></div><div class="rl" id="dRole"></div></div><button class="x" id="dClose" aria-label="关闭">关闭</button></div><div class="db" id="dBody"></div></dialog>
+<dialog id="dlg" aria-labelledby="dName"><div class="ch"><img id="dAv" alt=""><div><div class="id num" id="dNo"></div><h2 id="dName"></h2><div class="rl" id="dRole"></div></div><button class="x" id="dClose">关闭</button></div><div class="cb" id="dBody"></div></dialog>
+<div id="tip" class="pan" style="position:fixed;pointer-events:none;font-size:13px;padding:6px 10px;display:none;z-index:5;max-width:260px"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/GammaCorrectionShader.js"></script>
 <script>
 {
+/* ---------- 员工数据 ---------- */
 const STAFF=[
-["team-lead","技术负责人","总调度",["#111","总"],[["任务拆解与派工",98],["系统架构",96],["技术决策 ADR",95],["风险管理",93],["团队协调",95]],["GitHub","Linear","Notion","Sentry","Claude Code"],"拆解目标、派工、技术决策、质量把关"],
-["customer-support","客服专员","客户服务",["#0e7490","服"],[["共情沟通",97],["工单分级",95],["投诉处理",94],["FAQ 撰写",92],["中英马三语",93]],["Zendesk","Intercom","Crisp","WhatsApp Business","Telegram Bot"],"咨询、投诉、工单、FAQ"],
-["seo-specialist","SEO 专员","搜索增长",["#15803d","搜"],[["技术 SEO",96],["关键词研究",95],["结构化数据",93],["Core Web Vitals",92],["内容规划",92]],["Search Console","Ahrefs","Semrush","Screaming Frog","Lighthouse"],"技术 SEO、关键词、页面优化"],
-["product-designer","UI/UX 产品经理","产品设计",["#7c3aed","设"],[["需求文档 PRD",96],["交互设计",97],["视觉设计",94],["可用性测试",93],["设计系统",95]],["Figma","FigJam","Framer","Maze","Storybook"],"PRD、流程、线框、视觉、可用性"],
-["data-analyst","数据分析师","数据",["#1d4ed8","数"],[["SQL",98],["指标体系",95],["A/B 测试",95],["因果推断",91],["数据可视化",94]],["BigQuery","dbt","Metabase","PostHog","Python"],"指标、埋点、SQL、看板、实验"],
-["software-engineer","技术工程师","研发",["#c2410c","工"],[["全栈开发",97],["数据库与事务",96],["复式账本",95],["撮合与定价引擎",93],["性能优化",94]],["TypeScript","PostgreSQL","Redis","Next.js","Foundry"],"架构、前后端、账本、撮合"],
-["code-reviewer","代码审查员","研发",["#9a3412","审"],[["正确性审查",98],["安全审查",95],["并发与一致性",95],["性能审查",93],["可维护性",94]],["GitHub PR","Semgrep","CodeQL","SonarQube","CodeRabbit"],"PR 评审：正确性、安全、性能"],
-["qa-tester","测试员","质量",["#be185d","测"],[["用例设计",97],["自动化测试",95],["性能压测",92],["兼容性测试",93],["Bug 报告",96]],["Playwright","k6","Postman","BrowserStack","Allure"],"测试计划、回归、自动化"],
-["content-writer","文案内容写手","内容",["#a21caf","文"],[["转化文案",96],["界面文字",95],["SEO 文章",94],["社媒内容",93],["多语言本地化",94]],["Claude","DeepL","Grammarly","Canva","Mailchimp"],"广告、落地页、文章、多语言"],
-["web-scraper","爬虫专员","数据采集",["#4d7c0f","爬"],[["合规采集",96],["动态页面抓取",95],["数据清洗",95],["调度与监控",93],["反封禁礼貌策略",92]],["Scrapy","Playwright","Crawlee","Apify","Airflow"],"合规采集公开数据、清洗入库"],
-["market-curator","盘口策划","预测市场",["#ff4f00","盘"],[["选题判断",96],["无歧义规则写作",98],["事件日历",94],["边界情况推演",95],["分类与标签",91]],["Notion","Airtable","Google Calendar","Claude"],"选题、写无歧义的盘口规则"],
-["resolution-oracle","结算裁定专员","预测市场",["#b45309","裁"],[["规则解释",98],["证据存档",97],["交叉验证",95],["争议处理",95],["先例管理",93]],["Wayback Machine","archive.today","UMA","Reuters"],"按规则与证据裁定结果"],
-["quant-risk","量化与风控","预测市场",["#0f766e","量"],[["LMSR 做市",97],["蒙特卡洛模拟",95],["敞口管理",96],["操纵识别",94],["风控规则",95]],["Python","PyMC","ClickHouse","Grafana","Chainalysis"],"定价做市、敞口、操纵监测"],
-["compliance-officer","合规与法务","合规",["#334155","规"],[["地区法规分析",95],["KYC / AML",96],["条款起草",94],["负责任参与",95],["营销审核",93]],["Sumsub","Onfido","ComplyAdvantage","MaxMind","OneTrust"],"牌照、KYC/AML、地区限制、条款"],
-["security-engineer","安全工程师","安全",["#991b1b","安"],[["威胁建模",96],["渗透测试",95],["智能合约审计",94],["密钥管理",95],["事件响应",94]],["Burp Suite","Slither","Foundry fuzz","Vault","Trivy"],"威胁建模、渗透、合约审计"],
-["devops-sre","运维工程师","基础设施",["#3f3f46","运"],[["CI/CD",96],["Kubernetes",95],["可观测性",96],["灾备恢复",94],["容量规划",93]],["Terraform","Kubernetes","Argo CD","Prometheus","Grafana"],"CI/CD、监控、灾备、故障"],
-["growth-community","增长与社区运营","增长",["#db2777","增"],[["增长实验",95],["社群运营",96],["KOL 合作",93],["投放优化",92],["裂变活动",94]],["GA4","PostHog","Discord","Telegram","Meta Ads"],"拉新留存、社群、KOL"]
-].map(([id,name,dept,[color,ch],skills,tools,duty])=>({id,name,dept,color,ch,skills,tools,duty}));
+["team-lead","陆铭远",0,"技术负责人","指挥中心","#f5c451",[["任务拆解与派工",98],["系统架构",96],["技术决策 ADR",95],["风险管理",94],["团队协调",96],["代码把关",93],["招聘与培养",90],["汇报与沟通",95]],["GitHub","Linear","Notion","Sentry","Claude Code"],"拆解目标、派工、技术决策、质量把关"],
+["project-manager","许知夏",1,"项目经理","指挥中心","#fb923c",[["项目排期",97],["敏捷迭代",96],["风险跟踪",94],["跨部门协调",96],["范围管理",93],["会议主持",95],["周报撰写",94],["三点估算",90]],["Linear","Jira","Notion","Miro","Loom"],"排期、迭代节奏、进度与依赖、周报"],
+["software-engineer","沈逸舟",0,"技术工程师","研发中心","#38bdf8",[["全栈开发",97],["数据库与事务",96],["复式账本",95],["撮合与定价引擎",93],["接口设计",95],["性能优化",94],["实时推送",92],["自动化测试",91]],["TypeScript","PostgreSQL","Redis","Next.js","Go"],"架构、前后端、账本、撮合"],
+["mobile-engineer","林小满",1,"移动端工程师","研发中心","#22d3ee",[["React Native",96],["Flutter",92],["Swift / SwiftUI",91],["Kotlin / Compose",90],["推送与深链",94],["离线与弱网",93],["商店上架",92],["崩溃治理",93]],["Expo","Xcode","Android Studio","Fastlane","Firebase"],"iOS / Android / PWA、推送、上架"],
+["blockchain-engineer","韩墨",0,"区块链工程师","研发中心","#a78bfa",[["Solidity",97],["条件代币 CTF",95],["EIP-712 签名订单",94],["预言机接入",93],["账户抽象",90],["Gas 优化",93],["不变量测试",95],["多签与时间锁",94]],["Foundry","OpenZeppelin","viem","UMA","Safe"],"智能合约、条件代币、预言机、充提"],
+["ml-engineer","苏一诺",1,"AI 工程师","研发中心","#e879f9",[["大模型应用",97],["提示词工程",96],["RAG 知识库",95],["模型评测",95],["推荐系统",92],["欺诈检测",93],["成本与延迟优化",92],["Python / PyTorch",94]],["Claude API","pgvector","LlamaIndex","MLflow","Langfuse"],"AI 客服、RAG、推荐、风控模型"],
+["devops-sre","周野",0,"运维工程师","研发中心","#94a3b8",[["CI/CD",96],["Kubernetes",95],["可观测性",96],["灾备恢复",94],["容量规划",93],["基础设施即代码",95],["压测",92],["故障指挥",95]],["Terraform","Kubernetes","Argo CD","Prometheus","Grafana"],"CI/CD、监控、灾备、故障处理"],
+["security-engineer","顾临",0,"安全工程师","研发中心","#f87171",[["威胁建模",96],["渗透测试",95],["业务逻辑漏洞",96],["智能合约审计",94],["密钥管理",95],["事件响应",94],["WAF 与防刷",92],["安全编码培训",90]],["Burp Suite","Semgrep","Slither","Vault","Trivy"],"威胁建模、渗透、合约审计、资金安全"],
+["code-reviewer","程砚",0,"代码审查员","质量与服务","#fb7185",[["正确性审查",98],["安全审查",95],["并发与一致性",95],["性能审查",93],["可维护性",94],["测试覆盖评估",92],["数据库迁移审查",93],["重构建议",92]],["GitHub PR","Semgrep","CodeQL","SonarQube","CodeRabbit"],"PR 评审：正确性、安全、性能"],
+["qa-tester","唐果",1,"测试员","质量与服务","#f472b6",[["用例设计",97],["自动化测试",95],["接口测试",95],["性能压测",92],["兼容性测试",93],["结算场景测试",96],["无障碍测试",90],["Bug 报告",97]],["Playwright","k6","Postman","BrowserStack","Allure"],"测试计划、回归、自动化、bug 报告"],
+["market-curator","叶知秋",1,"盘口策划","预测市场中心","#ff7a3d",[["选题判断",96],["无歧义规则写作",98],["事件日历",94],["边界情况推演",95],["分类与标签",91],["数据源甄选",94],["规则澄清",93],["热点嗅觉",93]],["Notion","Airtable","Google Calendar","Claude"],"选题、写无歧义的盘口规则"],
+["resolution-oracle","秦正",0,"结算裁定专员","预测市场中心","#fbbf24",[["规则解释",98],["证据存档",97],["交叉验证",95],["争议处理",95],["先例管理",93],["利益回避",96],["裁定书撰写",95],["链上预言机",90]],["Wayback Machine","archive.today","UMA","Reuters"],"按规则和证据裁定结果、处理争议"],
+["quant-risk","方睿",0,"量化与风控","预测市场中心","#2dd4bf",[["LMSR 做市",97],["订单簿机制",93],["蒙特卡洛模拟",95],["敞口管理",96],["操纵识别",94],["内幕交易监测",93],["风控规则",95],["统计建模",95]],["Python","PyMC","ClickHouse","Grafana","Chainalysis"],"定价做市、敞口、操纵监测"],
+["research-analyst","温书瑶",1,"事件研究员","预测市场中心","#60a5fa",[["事件简报",96],["基础概率",95],["新闻监测",96],["一手信源核查",95],["政治中立表述",94],["体育数据",91],["经济日历",92],["资料库管理",93]],["Reuters","AP","Google Trends","Feedly","Zotero"],"事件简报、基础概率、动态监测"],
+["compliance-officer","白清和",1,"合规与法务","预测市场中心","#cbd5e1",[["地区法规分析",95],["KYC / AML",96],["制裁筛查",94],["条款起草",94],["隐私合规",93],["负责任参与",95],["营销审核",93],["监管沟通",90]],["Sumsub","Onfido","ComplyAdvantage","MaxMind","OneTrust"],"牌照、KYC/AML、地区限制、条款"],
+["finance-controller","罗衡",0,"财务与资金","预测市场中心","#34d399",[["每日对账",98],["出入金核对",97],["用户资金隔离",95],["现金流预测",94],["预算管理",93],["成本核算",94],["财务报表",95],["自动对账脚本",91]],["Xero","Stripe","Google Sheets","Metabase","Fireblocks"],"每日对账、出入金核对、现金流、报表"],
+["data-analyst","黎安琪",1,"数据分析师","预测市场中心","#3b82f6",[["SQL",98],["指标体系",95],["A/B 测试",95],["因果推断",91],["漏斗与留存",95],["数据可视化",94],["埋点设计",94],["异常排查",93]],["BigQuery","dbt","Metabase","PostHog","Python"],"指标、埋点、SQL、看板、实验"],
+["customer-support","安暖",1,"客服专员","质量与服务","#06b6d4",[["共情沟通",97],["工单分级",95],["投诉处理",94],["FAQ 撰写",92],["中英马三语",93],["结算争议沟通",93],["客服周报",92],["AI 客服调教",91]],["Zendesk","Intercom","Crisp","WhatsApp Business","Telegram Bot"],"咨询、投诉、工单、FAQ"],
+["web-scraper","江拓",0,"爬虫专员","质量与服务","#84cc16",[["合规采集",96],["动态页面抓取",95],["数据清洗",95],["调度与监控",93],["礼貌抓取策略",94],["证据快照",93],["开放 API 对接",95],["数据校验",92]],["Scrapy","Playwright","Crawlee","Apify","Airflow"],"合规采集公开数据、清洗入库"],
+["product-designer","夏若溪",1,"UI/UX 产品经理","产品与增长","#8b5cf6",[["需求文档 PRD",96],["交互设计",97],["视觉设计",94],["可用性测试",93],["设计系统",95],["用户研究",93],["原型制作",95],["数据驱动迭代",92]],["Figma","FigJam","Framer","Maze","Storybook"],"PRD、流程、线框、视觉、可用性"],
+["brand-designer","陈拾光",0,"品牌视觉设计师","产品与增长","#f59e0b",[["品牌系统",96],["营销主视觉",95],["插画",94],["图标设计",94],["动效设计",93],["3D 视觉",92],["排版",95],["多尺寸交付",94]],["Figma","Illustrator","After Effects","Blender","Spline"],"品牌系统、营销素材、插画、动效与 3D"],
+["content-writer","宋清欢",1,"文案内容写手","产品与增长","#d946ef",[["转化文案",96],["界面文字",95],["SEO 文章",94],["社媒内容",93],["多语言本地化",94],["标题创作",95],["邮件与推送",93],["合规文案",94]],["Claude","DeepL","Grammarly","Canva","Mailchimp"],"广告、落地页、文章、多语言"],
+["seo-specialist","杜远航",0,"SEO 专员","产品与增长","#22c55e",[["技术 SEO",96],["关键词研究",95],["结构化数据",93],["Core Web Vitals",92],["内容规划",92],["多语言 hreflang",93],["外链策略",90],["搜索数据分析",94]],["Search Console","Ahrefs","Semrush","Screaming Frog","Lighthouse"],"技术 SEO、关键词、页面优化"],
+["social-media-creator","邱可乐",1,"社媒与短视频运营","产品与增长","#ec4899",[["短视频策划",96],["剪辑包装",94],["账号运营",95],["热点借势",95],["直播",91],["评论互动",94],["数据复盘",93],["平台政策",92]],["剪映 / CapCut","Premiere Pro","OBS","Canva","Metricool"],"短视频、账号运营、热点、直播"],
+["growth-community","高飞扬",0,"增长与社区运营","产品与增长","#f43f5e",[["增长实验",95],["社群运营",96],["KOL 合作",93],["投放优化",92],["裂变活动",94],["新手激活",94],["留存运营",93],["社区规则",92]],["GA4","PostHog","Discord","Telegram","Meta Ads"],"拉新留存、社群、KOL、增长实验"]
+].map(([id,name,f,role,dept,color,skills,tools,duty],i)=>({id,no:"AI-"+String(i+1).padStart(3,"0"),name,f,role,dept,color,skills,tools,duty,i}));
+const N=STAFF.length;
 
-const ST={working:["工作中","var(--ok)"],focus:["专注中","var(--ok)"],meeting:["开会中","var(--warn)"],blocked:["受阻，需要你","var(--bad)"],off:["已下班","#9ba0a8"],none:["未打卡","#9ba0a8"]};
+const ST={working:["工作中","#4ade80"],focus:["专注中","#4ade80"],meeting:["开会中","#fbbf24"],blocked:["受阻，需要你","#f87171"],off:["已下班","#7b86a3"],none:["未打卡","#7b86a3"]};
 const MOOD=["","很低落","有点累","平稳","不错","状态极佳"];
-const TITLES=[[1100,"传奇"],[1000,"首席"],[900,"资深专家"],[0,"专家"]];
 const pad=n=>String(n).padStart(2,"0");
 const ymd=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
 const hm=t=>{if(!t)return"–";const d=new Date(t);return pad(d.getHours())+":"+pad(d.getMinutes())};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const TODAY=ymd(new Date());
-const D=new Date();
-document.getElementById("today").textContent=D.getFullYear()+" 年 "+(D.getMonth()+1)+" 月 "+D.getDate()+" 日 · 星期"+"日一二三四五六"[D.getDay()]+" · 17 位员工";
+const TODAY=ymd(new Date()),D=new Date(),WK="日一二三四五六"[D.getDay()];
+document.getElementById("today").textContent=D.getFullYear()+" 年 "+(D.getMonth()+1)+" 月 "+D.getDate()+" 日 · 星期"+WK+" · 25 位员工";
+const rank=v=>v>=95?"S":v>=90?"A":"B";
 
-let att={},tasks={},db=null,sample=null,busy=false,openId=null;
-const xpOf=id=>{let x=850;for(const k in att){const a=att[k];if(a.id!==id)continue;if(a.inAt)x+=10;if(a.outAt)x+=15+Math.round((a.progress||0)/10)}return x};
-const lvOf=x=>({lv:Math.floor(x/100),pct:x%100,title:TITLES.find(t=>x>=t[0])[1]});
+let att={},tasks={},db=null,sample=null,busy=false,openId=null,portraits={};
 const today=id=>att[TODAY+"_"+id];
-const msg=(t)=>{const m=document.getElementById("msg");m.textContent=t||"";m.classList.toggle("on",!!t)};
-
-function stOf(a){if(!a||!a.inAt)return"none";if(a.outAt)return"off";return ST[a.status]?a.status:"working"}
-
-function card(s){
- const a=today(s.id),st=stOf(a),L=lvOf(xpOf(s.id));
- const mood=a&&a.inAt?(a.outAt&&a.moodEndText?a.moodEndText:a.moodText):"";
- return `<button class="card" data-id="${s.id}" aria-label="${esc(s.name)} 详情">
- <div class="top"><div class="av" style="background:${s.color}">${s.ch}<span class="dot" style="background:${ST[st][1]}"></span></div>
- <div><div class="nm">${s.name}</div><div class="rl">${s.dept}</div></div>
- <div class="lv"><b>Lv.${L.lv}</b>${L.title}</div></div>
- <div class="bar" title="距下一级 ${100-L.pct} 经验"><i style="width:${L.pct}%"></i></div>
- <div class="row"><span class="st" style="color:${ST[st][1]}">● ${ST[st][0]}</span><span>${a&&a.inAt?"上班 "+hm(a.inAt)+(a.outAt?" · 下班 "+hm(a.outAt):""):""}</span></div>
- <div class="row"><span>心情 ${a&&a.inAt?"★".repeat(a.outAt&&a.moodEnd?a.moodEnd:a.mood||3)+"☆".repeat(5-(a.outAt&&a.moodEnd?a.moodEnd:a.mood||3)):"–"}</span><span>${a&&a.outAt&&a.progress!=null?"完成度 "+esc(a.progress)+"%":""}</span></div>
- <div class="mood">${mood?esc(mood):esc(s.duty)}</div>
- <div class="chips">${s.skills.slice(0,3).map(k=>`<span>${k[0]}</span>`).join("")}</div>
- </button>`}
+const stOf=a=>!a||!a.inAt?"none":a.outAt?"off":ST[a.status]?a.status:"working";
+const moodOf=a=>a&&a.inAt?(a.outAt&&a.moodEnd?a.moodEnd:a.mood||3):0;
+let toastT;
+const msg=(t,keep)=>{const m=document.getElementById("toast");m.textContent=t||"";m.classList.toggle("on",!!t);clearTimeout(toastT);if(t&&!keep)toastT=setTimeout(()=>m.classList.remove("on"),6000)};
 
 function render(){
- document.getElementById("grid").innerHTML=STAFF.map(s=>{const st=stOf(today(s.id)),L=lvOf(xpOf(s.id));return `<button class="card2" data-id="${s.id}"><i style="background:${ST[st][1]}"></i>${s.name}<small>Lv.${L.lv} · ${ST[st][0]}</small></button>`}).join("");
- if(window.OFFICE)OFFICE.sync();
  const ins=STAFF.filter(s=>today(s.id)?.inAt),outs=STAFF.filter(s=>today(s.id)?.outAt);
- document.getElementById("sIn").textContent=ins.length+"/17";
+ document.getElementById("sIn").textContent=ins.length+"/"+N;
  document.getElementById("sOut").textContent=outs.length;
- const ms=ins.map(s=>{const a=today(s.id);return a.outAt&&a.moodEnd?a.moodEnd:a.mood||3});
- document.getElementById("sMood").textContent=ms.length?(ms.reduce((x,y)=>x+y,0)/ms.length).toFixed(1):"–";
- document.getElementById("sLv").textContent="Lv."+(STAFF.reduce((x,s)=>x+xpOf(s.id),0)/17/100).toFixed(1);
- document.getElementById("bIn").disabled=busy||!sample||ins.length===17;
+ const ms=ins.map(s=>moodOf(today(s.id)));
+ document.getElementById("sMood").textContent=ms.length?(ms.reduce((x,y)=>x+y,0)/ms.length).toFixed(1)+"★":"–";
+ document.getElementById("sSk").textContent=STAFF.reduce((x,s)=>x+s.skills.length,0);
+ document.getElementById("bIn").disabled=busy||!sample||ins.length===N;
  document.getElementById("bOut").disabled=busy||!sample||ins.length===0||outs.length===ins.length;
+ document.getElementById("party").innerHTML=STAFF.map(s=>{const st=stOf(today(s.id));return `<button class="pc ${st==="none"||st==="off"?"off":""}" data-id="${s.id}" aria-label="${s.no} ${s.name} ${s.role}，${ST[st][0]}">${portraits[s.id]?`<img src="${portraits[s.id]}" alt="">`:`<span class="ph"></span>`}<i style="background:${ST[st][1]}"></i><small>${s.name}</small><em class="num">${s.no}</em></button>`}).join("");
+ if(window.OFFICE)OFFICE.sync();
  if(openId&&document.activeElement?.id!=="tk")detail(openId,true);
 }
 
 function detail(id,keep){
- const s=STAFF.find(x=>x.id===id);openId=id;
- const a=today(id),L=lvOf(xpOf(id)),st=stOf(a);
- const av=document.getElementById("dAv");av.style.background=s.color;av.textContent=s.ch;
- document.getElementById("dName").textContent=s.name+" · Lv."+L.lv+" "+L.title;
- document.getElementById("dRole").textContent=s.dept+" · "+s.duty;
+ const s=STAFF.find(x=>x.id===id);const wasOpen=openId===id;openId=id;
+ const a=today(id),st=stOf(a);
+ document.getElementById("dAv").src=portraits[id]||"";
+ document.getElementById("dNo").textContent="No. "+s.no+" · "+s.dept;
+ document.getElementById("dName").textContent=s.name;
+ document.getElementById("dRole").textContent=s.role+" · "+s.duty;
  const days=[...Array(14)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-13+i);const r=att[ymd(d)+"_"+id];return `<i class="${r?.outAt?"y":r?.inAt?"h":""}" title="${ymd(d)}${r?.inAt?" 已打卡":" 未打卡"}"></i>`}).join("");
+ const nDays=Object.values(att).filter(r=>r.id===id&&r.inAt).length;
  const draft=keep?document.getElementById("tk")?.value:null;
+ const m=moodOf(a);
  document.getElementById("dBody").innerHTML=`
- <section><h3>今日状态：<span style="color:${ST[st][1]}">${ST[st][0]}</span></h3><div class="log">
- ${a&&a.inAt?`<div><small>上班 ${hm(a.inAt)} · 心情 ${a.mood}/5 ${MOOD[a.mood]||""}</small>${esc(a.moodText)}<br><b>今日计划：</b>${esc(a.plan)}</div>`:`<div><small>还没上班打卡</small>点顶部「全员上班打卡」</div>`}
- ${a&&a.outAt?`<div><small>下班 ${hm(a.outAt)} · 完成度 ${esc(a.progress)}% · 心情 ${a.moodEnd}/5</small>${esc(a.summary)}${a.moodEndText?"<br>"+esc(a.moodEndText):""}</div>`:""}
+ <section><h3>今日状态 · <span style="color:${ST[st][1]}">${ST[st][0]}</span>${m?` · <span style="color:var(--gold)">${"★".repeat(m)}${"☆".repeat(5-m)}</span>`:""}</h3><div class="log">
+ ${a&&a.inAt?`<div><small>上班 ${hm(a.inAt)} · 心情 ${MOOD[a.mood]||""}</small>${esc(a.moodText)}<br><b>今日计划：</b>${esc(a.plan)}</div>`:`<div><small>还没上班打卡</small>点右上角「全员上班打卡」</div>`}
+ ${a&&a.outAt?`<div><small>下班 ${hm(a.outAt)} · 完成度 ${esc(a.progress)}% · 心情 ${MOOD[a.moodEnd]||""}</small>${esc(a.summary)}${a.moodEndText?"<br>"+esc(a.moodEndText):""}</div>`:""}
  </div></section>
- <section><h3>老板布置的任务</h3><p class="note">写在这里，下次打卡时这位员工会围绕它安排计划和汇报。</p>
- <textarea id="tk" placeholder="例如：给首页写 3 个主标题备选">${esc(draft??tasks[id]?.text??"")}</textarea>
- <div style="display:flex;gap:10px;margin-top:8px;align-items:center"><button class="pri" id="tkSave">保存任务</button><span class="note" id="tkMsg"></span></div></section>
- <section><h3>掌握的技能</h3>${s.skills.map(([k,v])=>`<div class="sk"><span>${k}</span><div class="bar"><i style="width:${v}%"></i></div><span>${v}</span></div>`).join("")}</section>
+ <section><h3>掌握技能 <b class="num">${s.skills.length}</b> 项</h3><div class="sks">${s.skills.map(([k,v])=>`<div class="sk"><span class="r ${rank(v)}">${rank(v)}</span><span>${k}</span><small>${v}</small><div class="bar"><i style="width:${v}%"></i></div></div>`).join("")}</div></section>
  <section><h3>常用工具</h3><div class="chips">${s.tools.map(t=>`<span>${t}</span>`).join("")}</div></section>
- <section><h3>近 14 天出勤</h3><div class="hist">${days}</div><p class="note">橙色：完整上下班 · 浅橙：只上班打卡 · 灰：未打卡 · 经验值 ${xpOf(id)}，距 Lv.${L.lv+1} 还差 ${100-L.pct}</p></section>`;
+ <section><h3>老板布置的任务</h3><p class="note">写在这里，下次打卡时 ${s.name} 会围绕它安排计划和汇报。</p>
+ <textarea id="tk" placeholder="例如：给首页写 3 个主标题备选">${esc(draft??tasks[id]?.text??"")}</textarea>
+ <div style="display:flex;gap:10px;margin-top:8px;align-items:center"><button class="gold" id="tkSave">保存任务</button><span class="note" id="tkMsg"></span></div></section>
+ <section><h3>近 14 天出勤 · 累计 <b class="num">${nDays}</b> 天</h3><div class="hist">${days}</div><p class="note">金色：完整上下班 · 浅金：只上班打卡 · 灰：未打卡</p></section>`;
  document.getElementById("tkSave").onclick=saveTask;
- const dlg=document.getElementById("dlg");if(!dlg.open)dlg.showModal();
+ const dlg=document.getElementById("dlg");if(!dlg.open){dlg.showModal();window.OFFICE&&OFFICE.focus(id)}else if(!wasOpen&&window.OFFICE)OFFICE.focus(id);
 }
-
 async function saveTask(){
  const t=document.getElementById("tk").value.trim(),m=document.getElementById("tkMsg");
  if(!db){m.textContent="云端存储暂不可用";return}
  try{await db.doc("tasks/"+openId).set({id:openId,text:t,at:Date.now()});m.textContent="已保存"}catch(e){m.textContent="保存失败："+(e.message||e)}
 }
 
-function brief(s){return {id:s.id,岗位:s.name,职责:s.duty,技能:s.skills.map(k=>k[0]).join("、"),老板任务:tasks[s.id]?.text||"无，按岗位职责自行安排"}}
-
+const brief=s=>({id:s.id,工号:s.no,姓名:s.name,岗位:s.role,职责:s.duty,技能:s.skills.map(k=>k[0]).join("、"),老板任务:tasks[s.id]?.text||"无，按岗位职责自行安排"});
 async function checkIn(){
  const list=STAFF.filter(s=>!today(s.id)?.inAt);if(!list.length)return;
- busy=true;render();msg("员工们正在陆续到岗……");
+ busy=true;render();msg("员工们正在陆续到岗……",true);
  try{
-  const prompt=`你在模拟一家正在筹备"预测市场网站"的创业公司里的 AI 员工早上上班打卡。今天是 ${TODAY}（星期${"日一二三四五六"[D.getDay()]}）。
-为下面每位员工生成上班打卡记录，要符合各自岗位和老板任务，口吻像真实同事，第一人称，简短自然，彼此不要雷同。心情 1–5 分，大多数在 3–5，偶尔有人累或受阻也正常。
-status 只能是 working（工作中）、focus（专注中）、meeting（开会中）、blocked（受阻，需要老板决定或提供东西）之一，blocked 最多 2 人且要在 plan 里说清楚需要老板做什么。
+  const prompt=`你在模拟一家正在筹备"预测市场网站"的创业公司里的 AI 员工早上上班打卡。今天是 ${TODAY}（星期${WK}）。
+为下面每位员工生成上班打卡记录，符合各自岗位和老板任务，第一人称，口吻像真实同事，简短自然，彼此不要雷同。心情 1–5 分，大多数在 3–5，偶尔有人累或受阻也正常。
+status 只能是 working（工作中）、focus（专注中）、meeting（开会中）、blocked（受阻，需要老板决定或提供东西）之一。meeting 2–5 人；blocked 最多 2 人，且要在 plan 里写清楚需要老板做什么。
 只返回 JSON 数组，每项：{"id":"","mood":4,"moodText":"一句话说今天心情（≤30字）","status":"working","plan":"今天具体要做的 1–3 件事（≤60字）"}
 员工：${JSON.stringify(list.map(brief))}`;
   const out=await sample.json(prompt,{modelTier:"default"});
@@ -211,17 +218,17 @@ status 只能是 working（工作中）、focus（专注中）、meeting（开�
    const doc={id:s.id,date:TODAY,inAt:Date.now()-Math.floor(Math.random()*1200000),mood:Math.min(5,Math.max(1,+r.mood||3)),moodText:String(r.moodText||"").slice(0,80),status:ST[r.status]?r.status:"working",plan:String(r.plan||"").slice(0,160)};
    att[TODAY+"_"+s.id]=doc;n++;render();
    if(db)await db.doc("att/"+TODAY+"_"+s.id).set(doc);
+   await new Promise(r=>setTimeout(r,350));
   }
-  msg(n+" 位员工已上班打卡。点任意员工查看今日计划。");
+  msg(n+" 位员工已上班打卡，点任意员工查看今日计划。");
  }catch(e){msg(e.code==="rate_limited"?"请求太频繁，稍后再试。":e.code==="not_granted"?"需要允许页面使用 Claude 才能生成打卡内容。":"打卡失败："+(e.message||e))}
  busy=false;render();
 }
-
 async function checkOut(){
  const list=STAFF.filter(s=>today(s.id)?.inAt&&!today(s.id)?.outAt);if(!list.length)return;
- busy=true;render();msg("员工们正在写下班小结……");
+ busy=true;render();msg("员工们正在写下班小结……",true);
  try{
-  const prompt=`你在模拟预测市场创业公司里的 AI 员工下班打卡。今天是 ${TODAY}。根据每人早上的计划，写今天的工作小结，要具体、可信，有完成也有没完成的，没完成就说明原因和明天怎么接。
+  const prompt=`你在模拟预测市场创业公司里的 AI 员工下班打卡。今天是 ${TODAY}。根据每人早上的计划写今天的工作小结，具体、可信，有完成也有没完成的，没完成就说明原因和明天怎么接。
 只返回 JSON 数组，每项：{"id":"","summary":"今天完成了什么、卡在哪（≤80字）","progress":80,"moodEnd":4,"moodEndText":"下班时一句话心情（≤25字）"}
 progress 是对早上计划的完成度 0–100。
 员工：${JSON.stringify(list.map(s=>{const a=today(s.id);return{...brief(s),早上心情:a.mood,早上状态:ST[a.status]?.[0],早上计划:a.plan}}))}`;
@@ -231,245 +238,355 @@ progress 是对早上计划的完成度 0–100。
    const doc={...today(s.id),outAt:Date.now(),summary:String(r.summary||"").slice(0,200),progress:Math.min(100,Math.max(0,Math.round(+r.progress||0))),moodEnd:Math.min(5,Math.max(1,+r.moodEnd||3)),moodEndText:String(r.moodEndText||"").slice(0,60)};
    att[TODAY+"_"+s.id]=doc;n++;render();
    if(db)await db.doc("att/"+TODAY+"_"+s.id).set(doc);
+   await new Promise(r=>setTimeout(r,300));
   }
-  msg(n+" 位员工已下班打卡，经验值已更新。");
+  msg(n+" 位员工已下班打卡。");
  }catch(e){msg(e.code==="rate_limited"?"请求太频繁，稍后再试。":"下班打卡失败："+(e.message||e))}
  busy=false;render();
 }
 
-document.getElementById("grid").addEventListener("click",e=>{const c=e.target.closest("[data-id]");if(c)detail(c.dataset.id)});
+document.getElementById("party").addEventListener("click",e=>{const c=e.target.closest("[data-id]");if(c)detail(c.dataset.id)});
+document.getElementById("dClose").onclick=()=>document.getElementById("dlg").close();
+document.getElementById("dlg").addEventListener("close",()=>{openId=null;window.OFFICE&&OFFICE.unfocus()});
+document.getElementById("bIn").onclick=checkIn;
+document.getElementById("bOut").onclick=checkOut;
 
-/* ---------- 3D 上帝视角办公室 ---------- */
-const cv=document.getElementById("cv");
-const RM=matchMedia("(prefers-reduced-motion:reduce)").matches;
-const DESK={"team-lead":[120,170],"software-engineer":[320,170],"code-reviewer":[450,170],"qa-tester":[580,170],"devops-sre":[710,170],"security-engineer":[840,170],
-"customer-support":[120,340],"market-curator":[320,340],"resolution-oracle":[450,340],"quant-risk":[580,340],"compliance-officer":[710,340],"data-analyst":[840,340],
-"web-scraper":[120,510],"seo-specialist":[320,510],"content-writer":[450,510],"product-designer":[580,510],"growth-community":[710,510]};
-const DOOR=[232,690],COFFEE=[952,96],TABLE=[885,540],CORX=232;
-const SKIN=[0xf1c7a3,0xe0a983,0xc68a62,0xf6d4b8,0xa8714f,0xe8b894];
-const HAIR=[0x2b1d16,0x111111,0x5a3b22,0x8b5a2b,0x3a3a3a,0xc9a06a,0x6b2d2d];
-const GLASS=new Set(["code-reviewer","data-analyst","quant-risk","resolution-oracle","security-engineer"]);
-const w3=(x,y)=>[x/40-12.5,y/40-8.25];
-const seatOfDesk=id=>{const[x,y]=DESK[id];return[x,y-38]};
+/* ---------- 3D 办公室 ---------- */
+const cv=document.getElementById("cv"),RM=matchMedia("(prefers-reduced-motion:reduce)").matches;
+const DESK={"team-lead":[120,170],"project-manager":[260,170],
+"software-engineer":[480,170],"mobile-engineer":[610,170],"blockchain-engineer":[740,170],"ml-engineer":[870,170],"devops-sre":[1000,170],"security-engineer":[1130,170],
+"code-reviewer":[120,350],"qa-tester":[260,350],"customer-support":[120,530],"web-scraper":[260,530],
+"market-curator":[480,350],"resolution-oracle":[610,350],"quant-risk":[740,350],"research-analyst":[870,350],"compliance-officer":[1000,350],"finance-controller":[1130,350],"data-analyst":[1260,350],
+"product-designer":[480,530],"brand-designer":[610,530],"content-writer":[740,530],"seo-specialist":[870,530],"social-media-creator":[1000,530],"growth-community":[1130,530]};
+const DOOR=[380,940],CORX=380,TABLE=[1150,770],COFFEE=[1395,205];
+const SOFA=[[560,745],[620,745],[680,745],[800,745],[860,745],[920,745]];
+const MEET=[0,1,2,3,4,5,6].map(k=>{const a=k/7*Math.PI*2-Math.PI/2;return[TABLE[0]+Math.cos(a)*100,TABLE[1]+Math.sin(a)*82]});
+const SKIN=[0xf3cba5,0xe6b08a,0xd09a70,0xf7d9bf,0xb57b55,0xecbf98];
+const HAIR=[0x1b1410,0x2a1c14,0x4a2f1c,0x6b3f24,0x2b2b33,0x7a4a2a,0x3b2416];
+const GLASS=new Set(["code-reviewer","data-analyst","quant-risk","resolution-oracle","security-engineer","finance-controller","research-analyst"]);
+const w3=(x,y)=>[x/40-18.75,y/40-11.25];
+const seatOf=id=>{const[x,y]=DESK[id];return[x,y-38]};
+const SCR={"team-lead":"chart","project-manager":"board","software-engineer":"code","mobile-engineer":"code","blockchain-engineer":"code","ml-engineer":"code","devops-sre":"chart","security-engineer":"code","code-reviewer":"code","qa-tester":"code","market-curator":"board","resolution-oracle":"board","quant-risk":"chart","research-analyst":"board","compliance-officer":"board","finance-controller":"chart","data-analyst":"chart","customer-support":"chat","web-scraper":"code","product-designer":"design","brand-designer":"design","content-writer":"chat","seo-specialist":"chart","social-media-creator":"design","growth-community":"chat"};
 
-if(!window.THREE){msg("3D 引擎没加载成功，请刷新页面重试。")}else{
+if(!window.THREE||!THREE.OrbitControls){document.getElementById("load").textContent="3D 引擎没加载成功，请刷新页面重试。下面的员工名单仍然可以点开查看。";render()}else{
 const T=THREE;
-const R=new T.WebGLRenderer({canvas:cv,antialias:true});
-R.setPixelRatio(Math.min(2,devicePixelRatio||1));R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;
-const scene=new T.Scene();
-const cam=new T.PerspectiveCamera(38,1.6,.1,200);cam.position.set(0,21,17);
-const ctl=new T.OrbitControls(cam,cv);ctl.target.set(0,0,.6);ctl.enableDamping=true;ctl.maxPolarAngle=1.3;ctl.minDistance=6;ctl.maxDistance=42;ctl.update();
-const hemi=new T.HemisphereLight(0xffffff,0x8a7560,.85);scene.add(hemi);
-const sun=new T.DirectionalLight(0xffffff,.75);sun.position.set(9,22,10);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
-Object.assign(sun.shadow.camera,{left:-16,right:16,top:12,bottom:-12,near:1,far:60});scene.add(sun);
-const M=(c,o={})=>new T.MeshLambertMaterial({color:c,...o});
-const box=(w,h,d,c,x,y,z,par=scene,sh=true)=>{const m=new T.Mesh(new T.BoxGeometry(w,h,d),typeof c==="number"?M(c):c);m.position.set(x,y,z);m.castShadow=sh;m.receiveShadow=true;par.add(m);return m};
-const cyl=(rt,rb,h,c,x,y,z,par=scene)=>{const m=new T.Mesh(new T.CylinderGeometry(rt,rb,h,20),typeof c==="number"?M(c):c);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;par.add(m);return m};
-const sph=(r,c,x,y,z,par)=>{const m=new T.Mesh(new T.SphereGeometry(r,20,14),typeof c==="number"?M(c):c);m.position.set(x,y,z);m.castShadow=true;par.add(m);return m};
+const R=new T.WebGLRenderer({canvas:cv,antialias:true,powerPreference:"high-performance"});
+R.setPixelRatio(Math.min(1.75,devicePixelRatio||1));R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;
+R.outputEncoding=T.sRGBEncoding;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=1.05;
+const scene=new T.Scene();scene.fog=new T.Fog(0x0a0f1e,40,90);
+const cam=new T.PerspectiveCamera(40,1.6,.1,300);
+const ctl=new T.OrbitControls(cam,cv);ctl.enableDamping=true;ctl.dampingFactor=.08;ctl.maxPolarAngle=1.32;ctl.minDistance=4;ctl.maxDistance=60;
+const HOME={pos:new T.Vector3(0,25,24),tgt:new T.Vector3(0,0,1.2)};
+cam.position.set(0,60,70);ctl.target.copy(HOME.tgt);ctl.update();
 
-function canvasTex(wd,ht,draw){const c=document.createElement("canvas");c.width=wd;c.height=ht;const g=c.getContext("2d");draw(g);const t=new T.CanvasTexture(c);t.anisotropy=4;return t}
-const FONT='"Noto Sans SC",Geist,sans-serif';
+const hemi=new T.HemisphereLight(0xbcd3ff,0x241a12,.55);scene.add(hemi);
+const sun=new T.DirectionalLight(0xfff1dc,1.1);sun.position.set(12,30,16);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;
+Object.assign(sun.shadow.camera,{left:-22,right:22,top:15,bottom:-15,near:1,far:90});scene.add(sun);
+[[0x46e0ff,-12,6,-4],[0xf5c451,6,6,4],[0xc084fc,14,6,-6],[0xff6b9a,-2,5,9]].forEach(([c,x,y,z])=>{const l=new T.PointLight(c,.9,26,2);l.position.set(x,y,z);scene.add(l)});
 
-// 地板、地毯、墙
-const floor=new T.Mesh(new T.PlaneGeometry(27,18),M(0xcdb38f));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
-const plank=canvasTex(512,512,g=>{g.fillStyle="#cdb38f";g.fillRect(0,0,512,512);g.strokeStyle="rgba(90,60,30,.18)";g.lineWidth=3;for(let y=0;y<512;y+=32){g.beginPath();g.moveTo(0,y);g.lineTo(512,y);g.stroke();const o=(y/32%2)*128;for(let x=o;x<512;x+=256){g.beginPath();g.moveTo(x,y);g.lineTo(x,y+32);g.stroke()}}});
-plank.wrapS=plank.wrapT=T.RepeatWrapping;plank.repeat.set(6,4);floor.material=new T.MeshLambertMaterial({map:plank});
-[[255,92,690,130,"#3d4c5c","研发区"],[255,262,690,130,"#5c4433","预测市场与数据"],[255,432,520,130,"#3f5a48","增长与内容"],[18,262,205,300,"#4b4560","客服与采集"],[790,432,190,210,"#6b5a45","会议区"]].forEach(([x,y,w,h,c,l])=>{
- const tex=canvasTex(Math.round(w*2),Math.round(h*2),g=>{g.fillStyle=c;g.beginPath();g.roundRect(0,0,w*2,h*2,24);g.fill();g.fillStyle="rgba(255,255,255,.7)";g.font=`700 26px ${FONT}`;g.textBaseline="bottom";g.fillText(l,20,h*2-14)});
- const p=new T.Mesh(new T.PlaneGeometry(w/40,h/40),new T.MeshLambertMaterial({map:tex,transparent:true}));p.rotation.x=-Math.PI/2;const[cx,cz]=w3(x+w/2,y+h/2);p.position.set(cx,.012,cz);p.receiveShadow=true;scene.add(p)});
-const wallM=M(0xefe7dc);
-box(27,1.1,.25,wallM,0,.55,-9);box(.25,1.1,18,wallM,-13.5,.55,0);box(.25,1.1,18,wallM,13.5,.55,0);
-box(5.4,1.1,.25,wallM,-10.6,.55,9);box(19.3,1.1,.25,wallM,3.8,.55,9);
-const mat=new T.Mesh(new T.PlaneGeometry(1.6,.9),M(0x6b4a2b));mat.rotation.x=-Math.PI/2;mat.position.set(-6.7,.015,8.5);scene.add(mat);
-// 负责人办公室玻璃墙
-const glass=new T.MeshLambertMaterial({color:0xaed8ee,transparent:true,opacity:.28});
-box(5.1,1.4,.06,glass,-10,0.7,-6.45,scene,false);box(.06,1.4,4.25,glass,-12.05,0.7,-4.3,scene,false);box(.06,1.4,3.05,glass,-6.9,0.7,-3.7,scene,false);box(5.13,1.4,.06,glass,-9.5,0.7,-2.2,scene,false);
-// 白板
-const wb=canvasTex(512,160,g=>{});const wbm=new T.Mesh(new T.PlaneGeometry(5,1.55),new T.MeshBasicMaterial({map:wb}));wbm.position.set(-3.5,1.6,-8.85);scene.add(wbm);box(5.2,1.7,.08,0x999999,-3.5,1.6,-8.92);
-function drawBoard(){const c=wb.image,g=c.getContext("2d");g.fillStyle="#fafafa";g.fillRect(0,0,512,160);const n=STAFF.filter(s=>today(s.id)?.inAt).length;g.fillStyle="#c2410c";g.font=`700 46px ${FONT}`;g.textAlign="center";g.fillText("今日到岗 "+n+"/17",256,72);g.fillStyle="#456";g.font=`500 32px ${FONT}`;g.fillText(TODAY,256,124);wb.needsUpdate=true}
-// 时钟
-const clk=canvasTex(256,256,g=>{});const clkm=new T.Mesh(new T.CircleGeometry(.75,32),new T.MeshBasicMaterial({map:clk}));clkm.position.set(4.5,1.7,-8.85);scene.add(clkm);
-function drawClock(){const g=clk.image.getContext("2d"),d=new Date();g.fillStyle="#fff";g.fillRect(0,0,256,256);g.strokeStyle="#222";g.lineWidth=14;g.beginPath();g.arc(128,128,118,0,7);g.stroke();const h=(d.getHours()%12+d.getMinutes()/60)/12*Math.PI*2,m=d.getMinutes()/60*Math.PI*2;g.lineCap="round";g.lineWidth=12;g.beginPath();g.moveTo(128,128);g.lineTo(128+Math.sin(h)*60,128-Math.cos(h)*60);g.stroke();g.lineWidth=7;g.beginPath();g.moveTo(128,128);g.lineTo(128+Math.sin(m)*92,128-Math.cos(m)*92);g.stroke();clk.needsUpdate=true}
-// 咖啡机
-{const[x,z]=w3(...COFFEE);box(1.1,.9,.7,0x333333,x+.2,.45,z-.75);box(1.15,1.0,.75,0x2b2b2b,x+.2,1.4,z-.75);box(.6,.3,.05,0x66ccff,x+.2,1.55,z-.37);cyl(.08,.07,.18,0xffffff,x+.2,.99,z-.55)}
-// 植物
-function plant(x,y,s=1){const[px,pz]=w3(x,y);cyl(.28*s,.22*s,.5*s,0xb4572e,px,.25*s,pz);const lm=M(0x3f7d3a),lm2=M(0x4f9a47);const g=new T.Group();g.position.set(px,.5*s,pz);scene.add(g);[[0,.45,0,.4,lm],[.25,.3,.1,.3,lm2],[-.22,.35,-.1,.32,lm2],[0,.75,.05,.28,lm2]].forEach(([a,b,c,r,m])=>sph(r*s,m,a*s,b*s,c*s,g))}
-[[985,250],[985,420],[30,640],[780,645],[960,640],[200,80]].forEach(p=>plant(...p));
+const STD=(c,o={})=>new T.MeshStandardMaterial({color:c,roughness:.55,metalness:.1,...o});
+const GLOW=(c,i=2)=>new T.MeshStandardMaterial({color:0x000000,emissive:new T.Color(c),emissiveIntensity:i});
+const mk=(geo,mat,x,y,z,par=scene,sh=true)=>{const m=new T.Mesh(geo,typeof mat==="number"?STD(mat):mat);m.position.set(x,y,z);m.castShadow=sh;m.receiveShadow=true;par.add(m);return m};
+const box=(w,h,d,c,x,y,z,par,sh)=>mk(new T.BoxGeometry(w,h,d),c,x,y,z,par,sh);
+const cyl=(rt,rb,h,c,x,y,z,par,sh,seg=24)=>mk(new T.CylinderGeometry(rt,rb,h,seg),c,x,y,z,par,sh);
+const sph=(r,c,x,y,z,par)=>mk(new T.SphereGeometry(r,24,16),c,x,y,z,par);
+const ctex=(w,h,f)=>{const c=document.createElement("canvas");c.width=w;c.height=h;f(c.getContext("2d"),c);const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;t.anisotropy=4;return t};
+const FONT='"Noto Sans SC","Exo 2",sans-serif';
+
+// 地板
+const grid=ctex(512,512,g=>{g.fillStyle="#10141f";g.fillRect(0,0,512,512);g.strokeStyle="rgba(90,140,255,.14)";g.lineWidth=2;for(let i=0;i<=512;i+=64){g.beginPath();g.moveTo(i,0);g.lineTo(i,512);g.stroke();g.beginPath();g.moveTo(0,i);g.lineTo(512,i);g.stroke()}});
+grid.wrapS=grid.wrapT=T.RepeatWrapping;grid.repeat.set(9,5.5);
+const floor=mk(new T.PlaneGeometry(37.5,22.5),new T.MeshStandardMaterial({map:grid,roughness:.32,metalness:.35}),0,0,0,scene,false);floor.rotation.x=-Math.PI/2;
+// 区域平台 + 霓虹边
+const ZONES=[[30,72,330,182,"#f5c451","指挥中心"],[30,262,330,316,"#46e0ff","质量与服务"],[420,92,780,132,"#38bdf8","研发中心"],[420,272,900,132,"#ff7a3d","预测市场中心"],[420,452,780,132,"#e879f9","产品与增长"],[480,640,520,240,"#4ade80","休息区"],[1010,640,330,240,"#fbbf24","会议区"],[1340,90,140,300,"#f97316","咖啡吧"]];
+ZONES.forEach(([x,y,w,h,c,l])=>{const[cx,cz]=w3(x+w/2,y+h/2),W=w/40,H=h/40;
+ const t=ctex(Math.round(w*1.6),Math.round(h*1.6),g=>{g.fillStyle="rgba(255,255,255,.035)";g.fillRect(0,0,w*1.6,h*1.6);g.fillStyle=c;g.globalAlpha=.85;g.font=`900 ${Math.min(34,h*.22)}px ${FONT}`;g.textBaseline="bottom";g.fillText(l,18,h*1.6-12)});
+ const p=mk(new T.PlaneGeometry(W,H),new T.MeshStandardMaterial({map:t,transparent:true,roughness:.6}),cx,.02,cz,scene,false);p.rotation.x=-Math.PI/2;
+ const gm=GLOW(c,2.2);[[W,.04,.05,0,-H/2],[W,.04,.05,0,H/2],[.05,.04,H,-W/2,0],[.05,.04,H,W/2,0]].forEach(([a,b,d,ox,oz])=>box(a,b,d,gm,cx+ox,.03,cz+oz,scene,false))});
+// 墙
+const wallM=STD(0x1a2036,{roughness:.8});
+box(37.5,5,.3,wallM,0,2.5,-11.4);box(.3,1.2,22.5,wallM,-18.9,.6,0);box(.3,1.2,22.5,wallM,18.9,.6,0);
+box(8.45,1.2,.3,wallM,-14.525,.6,11.4);box(26.95,1.2,.3,wallM,5.275,.6,11.4);
+box(37.5,.08,.1,GLOW(0x46e0ff,1.6),0,5.02,-11.22,scene,false);
+// 天际线大窗
+const sky=ctex(2048,400,()=>{});
+function drawSky(){const g=sky.image.getContext("2d"),h=new Date().getHours()+new Date().getMinutes()/60,night=h<6.3||h>=18.8,dusk=!night&&(h<8||h>17.3);
+ const gr=g.createLinearGradient(0,0,0,400);if(night){gr.addColorStop(0,"#050816");gr.addColorStop(1,"#1a1e4a")}else if(dusk){gr.addColorStop(0,"#2b2f6b");gr.addColorStop(.6,"#ff8a5c");gr.addColorStop(1,"#ffd29a")}else{gr.addColorStop(0,"#5aa9ff");gr.addColorStop(1,"#cfe8ff")}
+ g.fillStyle=gr;g.fillRect(0,0,2048,400);
+ if(night)for(let i=0;i<120;i++){g.fillStyle=`rgba(255,255,255,${Math.random()*.8})`;g.fillRect(Math.random()*2048,Math.random()*200,2,2)}
+ let seed=7;const rnd=()=>(seed=(seed*9301+49297)%233280)/233280;
+ for(let layer=0;layer<2;layer++)for(let x=0;x<2048;){const bw=50+rnd()*110,bh=(layer?120:80)+rnd()*(layer?200:160);g.fillStyle=night?(layer?"#0b1024":"#151b3a"):(layer?"#2a3550":"#56627e");g.fillRect(x,400-bh,bw,bh);
+  for(let wy=400-bh+10;wy<392;wy+=14)for(let wx=x+6;wx<x+bw-8;wx+=12)if(rnd()<(night?.45:.15)){g.fillStyle=night?(rnd()<.8?"#ffd27a":"#7fe3ff"):"rgba(255,255,255,.35)";g.fillRect(wx,wy,6,8)}
+  x+=bw+(layer?4:20)}
+ sky.needsUpdate=true;return night}
+const win=mk(new T.PlaneGeometry(26,3.6),new T.MeshBasicMaterial({map:sky,toneMapped:false}),4.5,2.6,-11.24,scene,false);
+[-8.5,-2,4.5,11,17.5].forEach(x=>box(.16,3.8,.12,0x0c0f1a,x,2.6,-11.2));box(26.2,.16,.14,0x0c0f1a,4.5,.75,-11.2);box(26.2,.16,.14,0x0c0f1a,4.5,4.45,-11.2);
+// 数据大屏
+const wall=ctex(1024,560,()=>{});const wallScr=mk(new T.PlaneGeometry(9,4.9),new T.MeshBasicMaterial({map:wall,toneMapped:false}),-13.7,2.6,-11.23,scene,false);
+box(9.3,5.1,.1,0x05070d,-13.7,2.6,-11.3);
+function drawWall(){const g=wall.image.getContext("2d");g.fillStyle="#060b18";g.fillRect(0,0,1024,560);
+ const gr=g.createLinearGradient(0,0,1024,0);gr.addColorStop(0,"rgba(70,224,255,.18)");gr.addColorStop(1,"rgba(245,196,81,.12)");g.fillStyle=gr;g.fillRect(0,0,1024,90);
+ g.fillStyle="#fff";g.font=`900 44px ${FONT}`;g.fillText("AI 员工总部 · 实时",36,62);g.fillStyle="#9fb0d8";g.font=`500 28px ${FONT}`;g.fillText(TODAY,760,60);
+ const ins=STAFF.filter(s=>today(s.id)?.inAt).length,outs=STAFF.filter(s=>today(s.id)?.outAt).length;
+ [["到岗",ins+"/"+N,"#4ade80"],["下班",outs,"#93a0bf"],["开会",STAFF.filter(s=>stOf(today(s.id))==="meeting").length,"#fbbf24"],["受阻",STAFF.filter(s=>stOf(today(s.id))==="blocked").length,"#f87171"]].forEach(([l,v,c],i)=>{const x=36+i*246;g.fillStyle="rgba(255,255,255,.05)";g.fillRect(x,120,226,150);g.fillStyle=c;g.font=`800 72px "Exo 2",${FONT}`;g.fillText(v,x+20,215);g.fillStyle="#9fb0d8";g.font=`500 28px ${FONT}`;g.fillText(l,x+20,255)});
+ g.fillStyle="#9fb0d8";g.font=`500 26px ${FONT}`;g.fillText("各部门到岗",36,320);
+ const depts=[...new Set(STAFF.map(s=>s.dept))];depts.forEach((d,i)=>{const all=STAFF.filter(s=>s.dept===d),n=all.filter(s=>today(s.id)?.inAt).length,y=350+i*38;g.fillStyle="#cfd8ef";g.font=`500 24px ${FONT}`;g.fillText(d,36,y+22);g.fillStyle="rgba(255,255,255,.08)";g.fillRect(250,y+4,620,22);const gg=g.createLinearGradient(250,0,870,0);gg.addColorStop(0,"#46e0ff");gg.addColorStop(1,"#f5c451");g.fillStyle=gg;g.fillRect(250,y+4,620*n/all.length,22);g.fillStyle="#fff";g.fillText(n+"/"+all.length,890,y+22)});
+ wall.needsUpdate=true}
+// 咖啡吧
+{const[x,z]=w3(1440,205);box(1.4,1.05,2.6,STD(0x2a2f3f,{metalness:.5,roughness:.3}),x,.52,z);box(1.42,.06,2.62,GLOW(0xf97316,2),x,1.06,z,scene,false);box(.7,.9,.6,0x111111,x,1.5,z-.6);box(.4,.25,.03,GLOW(0x46e0ff,1.5),x-.36,1.6,z-.6,scene,false);[-.1,.4,.8].forEach(o=>cyl(.08,.07,.16,0xffffff,x-.3,1.14,z+o))}
+// 休息区沙发
+function sofa(x,y,w){const[px,pz]=w3(x,y),g=new T.Group();g.position.set(px,0,pz);scene.add(g);const m=STD(0x3b2f6b,{roughness:.9});box(w,.42,.95,m,0,.21,0,g);box(w,.75,.25,m,0,.55,.42,g);box(.25,.6,.95,m,-w/2,.35,0,g);box(.25,.6,.95,m,w/2,.35,0,g);[-w/3,0,w/3].forEach(o=>box(w/3-.08,.14,.75,STD(0x4c3d8a,{roughness:.95}),o,.48,-.05,g))}
+sofa(620,745,4.6);sofa(860,745,4.6);
+{const[x,z]=w3(740,680);cyl(.9,.9,.08,STD(0xd9c7a3,{roughness:.3}),x,.45,z);cyl(.08,.12,.42,0x333333,x,.22,z);}
 // 会议桌
-{const[x,z]=w3(...TABLE);cyl(1.35,1.35,.08,0x8a5a35,x,.74,z);cyl(.18,.25,.7,0x5a3a20,x,.35,z)}
-const MEET=[0,1,2,3,4,5,6].map(k=>{const a=k/7*Math.PI*2-Math.PI/2;return[TABLE[0]+Math.cos(a)*78,TABLE[1]+Math.sin(a)*78]});
-MEET.forEach(([x,y])=>{const[px,pz]=w3(x,y);cyl(.28,.28,.08,0x2f3338,px,.45,pz);cyl(.04,.04,.42,0x555555,px,.22,pz)});
+{const[x,z]=w3(...TABLE);mk(new T.CylinderGeometry(1.75,1.75,.1,48),STD(0x2d2216,{roughness:.25,metalness:.2}),x,.76,z);mk(new T.TorusGeometry(1.75,.025,8,64),GLOW(0xfbbf24,2.4),x,.82,z,scene,false).rotation.x=Math.PI/2;cyl(.25,.4,.72,0x15110c,x,.36,z);
+ const holo=mk(new T.ConeGeometry(.5,.9,4,1,true),new T.MeshBasicMaterial({color:0x46e0ff,transparent:true,opacity:.35,wireframe:true}),x,1.4,z,scene,false);holo.userData.spin=1;window.__holo=holo}
+MEET.forEach(([x,y])=>{const[px,pz]=w3(x,y);cyl(.3,.3,.1,0x22283a,px,.46,pz);cyl(.04,.04,.42,0x555555,px,.22,pz)});
+// 植物
+function plant(x,y,s=1){const[px,pz]=w3(x,y);cyl(.3*s,.22*s,.55*s,STD(0xeae6df,{roughness:.4}),px,.27*s,pz);const g=new T.Group();g.position.set(px,.55*s,pz);scene.add(g);const lm=STD(0x2f7d4a,{roughness:.8}),lm2=STD(0x3fa35e,{roughness:.8});[[0,.5,0,.42,lm],[.28,.35,.1,.3,lm2],[-.25,.4,-.1,.32,lm2],[0,.85,.05,.3,lm2]].forEach(([a,b,c,r,m])=>sph(r*s,m,a*s,b*s,c*s,g))}
+[[1480,440],[1480,600],[40,880],[460,880],[1000,880],[1480,880],[1320,70]].forEach(p=>plant(...p,1.2));
+// 门
+{const[x,z]=w3(...DOOR);box(2.6,.04,1.2,GLOW(0x46e0ff,1.2),x,.03,z-.9,scene,false)}
+// 负责人办公室玻璃
+const glass=new T.MeshPhysicalMaterial({color:0x9fd8ff,transparent:true,opacity:.18,roughness:.05,metalness:.1});
+box(8.25,1.6,.06,glass,-13.875,.8,-9.45,scene,false);box(.06,1.6,4.5,glass,-17.98,.8,-7.2,scene,false);box(.06,1.6,3.25,glass,-9.75,.8,-6.55,scene,false);box(8.25,1.6,.06,glass,-13.875,.8,-4.95,scene,false);
+
+// 屏幕纹理
+function scrTex(kind){return ctex(256,512,g=>{g.fillStyle="#07101f";g.fillRect(0,0,256,512);
+ if(kind==="code"){for(let y=10;y<512;y+=16){const ind=Math.floor(Math.random()*4)*14;let x=10+ind;while(x<240){const w=10+Math.random()*50;g.fillStyle=["#46e0ff","#f5c451","#c084fc","#4ade80","#93a0bf"][Math.floor(Math.random()*5)];g.fillRect(x,y,Math.min(w,240-x),7);x+=w+8;if(Math.random()<.3)break}}}
+ else if(kind==="chart"){for(let k=0;k<2;k++){const y0=k*256;g.strokeStyle=k?"#f5c451":"#46e0ff";g.lineWidth=4;g.beginPath();let v=160;for(let x=0;x<256;x+=8){v+=(Math.random()-.5)*40;v=Math.max(40,Math.min(220,v));x?g.lineTo(x,y0+v):g.moveTo(x,y0+v)}g.stroke();for(let x=10;x<256;x+=24){g.fillStyle="rgba(70,224,255,.35)";const h=20+Math.random()*60;g.fillRect(x,y0+250-h,14,h)}}}
+ else if(kind==="design"){for(let i=0;i<14;i++){g.fillStyle=["#f472b6","#8b5cf6","#f5c451","#46e0ff","#fff"][i%5];g.globalAlpha=.8;g.beginPath();g.roundRect(Math.random()*180,Math.random()*470,30+Math.random()*80,20+Math.random()*60,10);g.fill()}g.globalAlpha=1}
+ else if(kind==="board"){for(let c=0;c<3;c++)for(let r=0;r<10;r++){if(Math.random()<.3)continue;g.fillStyle=["#f5c451","#46e0ff","#4ade80","#f87171"][Math.floor(Math.random()*4)];g.globalAlpha=.75;g.fillRect(10+c*82,10+r*50,72,40)}g.globalAlpha=1}
+ else{for(let y=14;y<512;y+=42){const me=Math.random()<.5;g.fillStyle=me?"#46e0ff":"#2b3655";const w=80+Math.random()*120;g.beginPath();g.roundRect(me?246-w:10,y,w,30,12);g.fill()}}
+ const t=g.canvas;});}
+const SCRT={};["code","chart","design","board","chat"].forEach(k=>{const t=scrTex(k);t.wrapT=T.RepeatWrapping;t.repeat.set(1,.5);SCRT[k]=t});
+const offScr=new T.MeshBasicMaterial({color:0x0b0f1a});
 
 // 工位
 const DK={};
-STAFF.forEach(s=>{const[dx,dy]=DESK[s.id],[x,z]=w3(dx,dy),g=new T.Group();g.position.set(x,0,z);scene.add(g);
- box(2.3,.08,.95,0xe9dcc6,0,.74,0,g);[[-1.05,-.38],[1.05,-.38],[-1.05,.38],[1.05,.38]].forEach(([a,b])=>box(.07,.72,.07,0x9a8466,a,.36,b,g));
- box(.12,.3,.12,0x333333,0,.93,.22,g);box(1.0,.62,.06,0x222222,0,1.32,.25,g);
- const scr=new T.Mesh(new T.PlaneGeometry(.92,.54),new T.MeshBasicMaterial({color:0x222831}));scr.position.set(0,1.32,.215);scr.rotation.y=Math.PI;g.add(scr);
- box(.7,.03,.22,0xcfd3d8,0,.795,-.15,g,false);cyl(.07,.06,.16,0xffffff,-.85,.86,-.1,g);
- const lamp=box(.35,.12,.2,0x777777,.9,1.15,.15,g);box(.04,.4,.04,0x555555,.9,.95,.15,g);
- // 椅子
- const ch=new T.Group();const[,cz]=w3(dx,dy-38);ch.position.set(0,0,cz-z);g.add(ch);
- box(.62,.08,.6,0x2f3338,0,.46,0,ch);box(.62,.62,.08,0x2f3338,0,.82,-.3,ch);cyl(.04,.04,.4,0x555555,0,.23,0,ch);
- // 等级徽章（桌面立牌）
- DK[s.id]={g,scr,lamp,ch}});
+STAFF.forEach(s=>{const[dx,dy]=DESK[s.id],[x,z]=w3(dx,dy),g=new T.Group();g.position.set(x,0,z);g.userData.desk=s.id;scene.add(g);
+ box(2.4,.07,1.0,STD(0xeceff5,{roughness:.25,metalness:.1}),0,.76,0,g);box(2.4,.03,.04,GLOW(s.color,2.6),0,.74,.5,g,false);
+ [[-1.1,0],[1.1,0]].forEach(([a])=>box(.08,.74,.9,STD(0x2a2f3f,{metalness:.6,roughness:.3}),a,.37,0,g));
+ const ug=mk(new T.PlaneGeometry(2.8,1.6),new T.MeshBasicMaterial({color:new T.Color(s.color),transparent:true,opacity:.16,depthWrite:false,blending:T.AdditiveBlending}),0,.025,0,g,false);ug.rotation.x=-Math.PI/2;
+ box(.1,.3,.1,0x222630,0,.93,.25,g);box(1.25,.72,.05,STD(0x0c0f18,{metalness:.5,roughness:.3}),0,1.38,.27,g);
+ const sm=new T.MeshBasicMaterial({map:SCRT[SCR[s.id]],toneMapped:false});const scr=mk(new T.PlaneGeometry(1.17,.64),sm,0,1.38,.24,g,false);scr.rotation.y=Math.PI;
+ box(.75,.03,.24,STD(0x1d2230,{metalness:.4}),0,.8,-.18,g,false);box(.12,.03,.18,0x1d2230,.55,.8,-.18,g,false);
+ cyl(.07,.06,.17,0xffffff,-.9,.87,-.1,g);
+ const[,cz]=w3(dx,dy-38),ch=new T.Group();ch.position.set(0,0,cz-z);g.add(ch);
+ const cm=STD(0x1b1f2c,{roughness:.6});box(.66,.1,.62,cm,0,.47,0,ch);box(.66,.8,.1,cm,0,.92,-.32,ch);box(.66,.05,.1,GLOW(s.color,2),0,1.33,-.32,ch,false);cyl(.05,.05,.4,0x444a5a,0,.24,0,ch);cyl(.32,.32,.04,0x2a2f3f,0,.03,0,ch);
+ DK[s.id]={g,scr,sm}});
 
-// 3D 小人
-function makePerson(s,i){
- const root=new T.Group(),body=new T.Group();root.add(body);
- const cM=M(new T.Color(s.color)),sk=M(SKIN[i%SKIN.length]),hr=M(HAIR[(i*3)%HAIR.length]),pants=M(0x2d3340);
- const legs=[-.13,.13].map(a=>{const p=new T.Group();p.position.set(a,.78,0);body.add(p);box(.2,.76,.22,pants,0,-.38,0,p);box(.22,.1,.3,0x1b1b1b,0,-.76,.05,p);return p});
- box(.6,.62,.34,cM,0,1.1,0,body);
- const arms=[-.38,.38].map(a=>{const p=new T.Group();p.position.set(a,1.36,0);body.add(p);box(.15,.56,.16,cM,0,-.26,0,p);sph(.085,sk,0,-.56,0,p);return p});
- const head=new T.Group();head.position.set(0,1.66,0);body.add(head);
- sph(.25,sk,0,0,0,head);
- const hs=i%5,hg=new T.SphereGeometry(.27,20,12,0,Math.PI*2,0,hs===3?1.0:1.45);const hair=new T.Mesh(hg,hr);hair.position.y=.03;hair.rotation.x=-.25;hair.castShadow=true;head.add(hair);
- if(hs===1)box(.5,.45,.12,hr,0,-.15,-.2,head);if(hs===2)sph(.13,hr,0,.25,-.12,head);if(hs===4)box(.42,.08,.32,hr,0,.22,.08,head);
- const eM=M(0x222222);sph(.035,eM,-.09,.02,.23,head);sph(.035,eM,.09,.02,.23,head);
- if(GLASS.has(s.id)){const gm=M(0x111111);[-.09,.09].forEach(a=>{const r=new T.Mesh(new T.TorusGeometry(.06,.012,6,16),gm);r.position.set(a,.02,.245);head.add(r)})}
- const mouth=new T.Mesh(new T.TorusGeometry(.06,.014,6,12,Math.PI),M(0x7a3b2e));mouth.position.set(0,-.1,.235);head.add(mouth);
- const phones=new T.Group();phones.visible=false;head.add(phones);{const pm=M(0x222222),cupM=M(0xff4f00);const band=new T.Mesh(new T.TorusGeometry(.29,.025,6,20,Math.PI),pm);band.rotation.z=0;band.position.y=.02;phones.add(band);[-.29,.29].forEach(a=>{const c=new T.Mesh(new T.CylinderGeometry(.09,.09,.08,14),cupM);c.rotation.z=Math.PI/2;c.position.set(a,0,0);phones.add(c)})}
- const cup=cyl(.07,.06,.15,0xffffff,0,-.6,.1,arms[1]);cup.visible=false;
+// Q 版人物
+function makePerson(s,par){
+ const root=new T.Group(),body=new T.Group();root.add(body);const i=s.i;
+ const cM=STD(new T.Color(s.color),{roughness:.5}),sk=STD(SKIN[i%SKIN.length],{roughness:.7}),hr=STD(HAIR[(i*3)%HAIR.length],{roughness:.6}),pants=STD(0x1c2233,{roughness:.8});
+ const legs=[-.12,.12].map(a=>{const p=new T.Group();p.position.set(a,.55,0);body.add(p);box(.18,.5,.2,pants,0,-.26,0,p);box(.2,.1,.3,0x0e0f14,0,-.52,.05,p);return p});
+ mk(new T.CylinderGeometry(.26,.3,.6,16),cM,0,.85,0,body);mk(new T.SphereGeometry(.26,16,10,0,Math.PI*2,0,Math.PI/2),cM,0,1.15,0,body);
+ box(.3,.08,.04,GLOW(s.color,1.2),0,.95,.29,body,false);
+ const arms=[-.34,.34].map(a=>{const p=new T.Group();p.position.set(a,1.08,0);body.add(p);mk(new T.CylinderGeometry(.075,.07,.46,10),cM,0,-.22,0,p);sph(.08,sk,0,-.48,0,p);return p});
+ const head=new T.Group();head.position.set(0,1.6,0);body.add(head);
+ sph(.36,sk,0,0,0,head);
+ const hs=s.f?[1,2,5][i%3]:[0,3,4][i%3];
+ const cap=mk(new T.SphereGeometry(.385,24,14,0,Math.PI*2,0,hs===3?1.05:1.5),hr,0,.03,0,head);cap.rotation.x=-.3;
+ if(hs===1||hs===5){box(.62,.62,.18,hr,0,-.2,-.24,head);}
+ if(hs===5){box(.14,.5,.18,hr,-.33,-.15,.05,head);box(.14,.5,.18,hr,.33,-.15,.05,head)}
+ if(hs===2){sph(.18,hr,0,.36,-.2,head)}
+ if(hs===4){const f=mk(new T.ConeGeometry(.22,.3,6),hr,.1,.36,.12,head);f.rotation.z=-.6}
+ const eM=STD(0x141414,{roughness:.2});[-.12,.12].forEach(a=>{sph(.05,eM,a,.0,.33,head);sph(.016,STD(0xffffff),a+.02,.02,.375,head)});
+ [-.2,.2].forEach(a=>{const c=sph(.05,STD(0xff8a8a,{transparent:true,opacity:.5}),a,-.1,.3,head);c.scale.set(1,.6,.4)});
+ if(GLASS.has(s.id)){const gm=STD(0x111111,{metalness:.6});[-.12,.12].forEach(a=>{mk(new T.TorusGeometry(.085,.014,6,18),gm,a,0,.35,head,false)})}
+ const mouth=mk(new T.TorusGeometry(.07,.016,6,14,Math.PI),STD(0x7a3b2e),0,-.14,.335,head,false);
+ const phones=new T.Group();phones.visible=false;head.add(phones);{const band=mk(new T.TorusGeometry(.4,.03,6,24,Math.PI),STD(0x222222),0,.03,0,phones,false);[-.4,.4].forEach(a=>{const c=mk(new T.CylinderGeometry(.11,.11,.09,14),GLOW(0xff4f00,1.5),a,0,0,phones,false);c.rotation.z=Math.PI/2})}
+ const cup=cyl(.07,.06,.15,0xffffff,0,-.5,.1,arms[1]);cup.visible=false;
  root.traverse(o=>{if(o.isMesh)o.userData.id=s.id});
- // 名牌
- const lt=canvasTex(512,128,g=>{}),lab=new T.Sprite(new T.SpriteMaterial({map:lt,depthTest:false,transparent:true}));lab.scale.set(2.6,.65,1);lab.position.y=2.55;lab.renderOrder=10;root.add(lab);
- const bt=canvasTex(512,128,g=>{}),bub=new T.Sprite(new T.SpriteMaterial({map:bt,depthTest:false,transparent:true}));bub.scale.set(2.6,.65,1);bub.position.y=3.2;bub.renderOrder=11;bub.visible=false;root.add(bub);
- scene.add(root);
- return{root,body,legs,arms,head,mouth,phones,cup,lt,lab,bt,bub}
+ par.add(root);
+ return{root,body,legs,arms,head,mouth,phones,cup}
 }
-function drawLabel(a){
- const g=a.m.lt.image.getContext("2d"),s=a.s,st=a.st||"none",L=lvOf(xpOf(s.id));
- g.clearRect(0,0,512,128);g.font=`700 38px ${FONT}`;const t=s.name+"  Lv."+L.lv,w=g.measureText(t).width+80;
- g.fillStyle="rgba(17,17,17,.82)";g.beginPath();g.roundRect(256-w/2,14,w,62,31);g.fill();
- g.fillStyle={working:"#4ade80",focus:"#4ade80",meeting:"#fbbf24",blocked:"#f87171"}[st]||"#9ba0a8";g.beginPath();g.arc(256-w/2+34,45,11,0,7);g.fill();
- g.fillStyle="#fff";g.textAlign="left";g.textBaseline="middle";g.fillText(t,256-w/2+56,46);
- const m=a.mood||0;if(st!=="none"&&st!=="off"){g.font=`500 30px ${FONT}`;g.textAlign="center";g.fillStyle="#ffd166";g.strokeStyle="rgba(0,0,0,.6)";g.lineWidth=5;const st5="★".repeat(m)+"☆".repeat(5-m);g.strokeText(st5,256,102);g.fillText(st5,256,102)}
- a.m.lt.needsUpdate=true}
-function drawBubble(a,text,alert){
- const g=a.m.bt.image.getContext("2d");g.clearRect(0,0,512,128);
- if(alert){g.fillStyle="#dc2626";g.beginPath();g.arc(256,60,44,0,7);g.fill();g.fillStyle="#fff";g.font=`700 64px ${FONT}`;g.textAlign="center";g.textBaseline="middle";g.fillText("!",256,64)}
- else{g.font=`500 36px ${FONT}`;const w=Math.min(g.measureText(text).width+48,500);g.fillStyle="#fff";g.beginPath();g.roundRect(256-w/2,10,w,76,26);g.fill();g.beginPath();g.moveTo(240,84);g.lineTo(256,110);g.lineTo(272,84);g.fill();g.fillStyle="#222";g.textAlign="center";g.textBaseline="middle";g.fillText(text,256,49)}
- a.m.bt.needsUpdate=true;a.m.bub.visible=true;a.bubKey=alert?"!":text}
 
+// 头像
+try{const pr=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});pr.setSize(160,160);pr.outputEncoding=T.sRGBEncoding;pr.toneMapping=T.ACESFilmicToneMapping;
+ const ps=new T.Scene();ps.add(new T.HemisphereLight(0xffffff,0x334466,1.1));const dl=new T.DirectionalLight(0xffffff,.9);dl.position.set(1,2,3);ps.add(dl);
+ const pc=new T.PerspectiveCamera(30,1,.1,20);pc.position.set(0,1.6,2.4);pc.lookAt(0,1.38,0);
+ for(const s of STAFF){const m=makePerson(s,ps);m.head.rotation.y=-.25;
+  const bg=ctex(4,4,g=>{const gr=g.createLinearGradient(0,0,0,4);gr.addColorStop(0,s.color);gr.addColorStop(1,"#0b1020");g.fillStyle=gr;g.fillRect(0,0,4,4)});ps.background=bg;
+  pr.render(ps,pc);portraits[s.id]=pr.domElement.toDataURL("image/png");ps.remove(m.root);bg.dispose()}
+ pr.dispose();pr.forceContextLoss?.()}catch(e){portraits={}}
+
+// 名牌（HTML 标签）
+function plate(a){
+ const s=a.s,st=a.st||"none",e=a.el;
+ e.pl.style.borderLeftColor=s.color;e.dot.style.background=ST[st][1];
+ const m=a.mood;e.ex.textContent=s.role+(m&&st!=="off"?"  "+"★".repeat(m)+"☆".repeat(5-m):"");
+ e.root.classList.toggle("sel",a===SEL)}
+function bubble(a,text,alert){const b=a.el.bb;b.className="bb on"+(alert?" al":"");b.textContent=alert?"!":text;a.bubKey=alert?"!":text}
 const AG={};
-STAFF.forEach((s,i)=>{const[x,y]=seatOfDesk(s.id);const a={s,i,x,y,here:false,mode:"gone",path:[],want:"gone",t:Math.random()*9,trip:15+Math.random()*40,wait:0,face:0,say:"",sayT:0,walk:0,mood:3};a.m=makePerson(s,i);a.m.root.visible=false;AG[s.id]=a});
-let first=true,loaded=false,hover=null;
+const LBL=document.getElementById("lbl");
+STAFF.forEach(s=>{const[x,y]=seatOf(s.id),m=makePerson(s,scene);m.root.visible=false;
+ const root=document.createElement("div");root.className="lb";root.innerHTML=`<div class="bb"></div><div class="pl"><i></i><b>${s.no}</b><span>${s.name}</span><em>◆${s.skills.length}</em></div><div class="ex"></div>`;LBL.appendChild(root);
+ const el={root,bb:root.children[0],pl:root.children[1],dot:root.querySelector("i"),ex:root.children[2]};
+ AG[s.id]={s,i:s.i,x,y,here:false,mode:"gone",path:[],want:"gone",t:Math.random()*9,trip:12+Math.random()*50,wait:0,face:0,say:"",sayT:0,walk:0,mood:0,m,el}});
+let first=true,loaded=false,hover=null,SEL=null;
 
-const aisleOf=y=>y<200?95:y<370?265:y<540?435:595;
+// 路线
+const aisleOf=y=>y<220?95:y<400?255:y<580?435:615;
 function route(a,tx,ty,dest){
- const p=[],a1=a.mode==="seat"||a.mode==="wait"?aisleOf(a.y):aisleOf(a.y),a2=dest==="out"?595:(dest==="meet"?(ty<TABLE[1]?435:595):aisleOf(ty));
- p.push([a.x,a1]);if(a1!==a2){p.push([CORX,a1]);p.push([CORX,a2])}p.push([tx,a2]);p.push([tx,ty]);
+ const p=[],a1=aisleOf(a.y);let a2=dest==="out"||dest==="meet"||dest==="sofa"?615:aisleOf(ty);
+ p.push([a.x,a1]);if(a1!==a2){p.push([CORX,a1]);p.push([CORX,a2])}
+ if(dest==="meet"){const sx=tx<TABLE[0]?TABLE[0]-160:TABLE[0]+160;p.push([sx,a2]);p.push([sx,ty]);p.push([tx,ty])}
+ else{p.push([tx,a2]);p.push([tx,ty])}
  a.path=p;a.mode="walk";a.dest=dest}
-function meetSeat(a){const ms=STAFF.filter(s=>AG[s.id].want==="meet").map(s=>s.id);return MEET[Math.max(0,ms.indexOf(a.s.id))%MEET.length]}
-function homeOf(a){return a.want==="meet"?meetSeat(a):seatOfDesk(a.s.id)}
-function place(a){const[x,y]=homeOf(a);a.x=x;a.y=y;a.mode="seat"}
+const meetSeat=a=>{const ms=STAFF.filter(s=>AG[s.id].want==="meet").map(s=>s.id);return MEET[Math.max(0,ms.indexOf(a.s.id))%MEET.length]};
+const homeOf=a=>a.want==="meet"?meetSeat(a):seatOf(a.s.id);
 
 function sync(){
- for(const s of STAFF){const a=AG[s.id],st=stOf(today(s.id)),r=today(s.id);
-  a.st=st;a.mood=r&&r.inAt?(r.outAt&&r.moodEnd?r.moodEnd:r.mood||3):0;drawLabel(a);
+ for(const s of STAFF){const a=AG[s.id],r=today(s.id),st=stOf(r);a.st=st;a.mood=moodOf(r);plate(a);
   const w=st==="none"||st==="off"?"gone":st==="meeting"?"meet":"desk",was=a.want;a.want=w;
-  if(first||RM){a.here=w!=="gone";a.here?place(a):a.mode="gone";continue}
+  if(first||RM){a.here=w!=="gone";if(a.here){const[x,y]=homeOf(a);a.x=x;a.y=y;a.mode="seat"}else a.mode="gone";continue}
   if(w===was)continue;
-  if(w==="gone"){if(a.here)route(a,DOOR[0],DOOR[1],"out")}
-  else{if(!a.here){a.here=true;a.x=DOOR[0];a.y=DOOR[1];a.mode="walk"}
-   const[hx,hy]=homeOf(a);route(a,hx,hy,w==="meet"?"meet":"seat");a.say=w==="meet"?"去开会":"早！";a.sayT=3}}
- if(loaded)first=false;drawBoard();
- // 屏幕和台灯
- for(const s of STAFF){const a=AG[s.id],on=a.want==="desk",d=DK[s.id];d.scr.material.color.setHex(on?(a.st==="blocked"?0x7f1d1d:0x6fb7ff):0x222831);d.lamp.material.color.setHex(on?0xffd166:0x777777)}
+  if(w==="gone"){if(a.here){route(a,DOOR[0],DOOR[1],"out");a.say="下班啦 👋";a.sayT=3;burst(a,0x46e0ff);floatText(a,"下班","#46e0ff")}}
+  else{const arrive=!a.here;if(arrive){a.here=true;a.x=DOOR[0];a.y=DOOR[1];a.mode="walk"}
+   const[hx,hy]=homeOf(a);route(a,hx,hy,w==="meet"?"meet":"seat");a.arrive=arrive;a.say=w==="meet"?"去开会":"早上好！";a.sayT=3}}
+ if(!first)for(const s of STAFF){const a=AG[s.id];if(a.want==="meet"&&a.mode==="seat"){const[hx,hy]=homeOf(a);if(Math.hypot(hx-a.x,hy-a.y)>2)route(a,hx,hy,"meet")}}
+ if(loaded)first=false;drawWall();
+ for(const s of STAFF){const a=AG[s.id];DK[s.id].scr.material=a.want==="desk"?DK[s.id].sm:offScr}
 }
 
 function step(a,dt){
  a.t+=dt;if(a.sayT>0)a.sayT-=dt;
  if(a.mode==="walk"){const p=a.path[0];if(!p){a.mode="seat";return}
-  const dx=p[0]-a.x,dy=p[1]-a.y,d=Math.hypot(dx,dy),v=90*dt;a.walk+=dt;if(d>.5)a.face=Math.atan2(dx,dy);
+  const dx=p[0]-a.x,dy=p[1]-a.y,d=Math.hypot(dx,dy),v=95*dt;a.walk+=dt;if(d>.5)a.face=Math.atan2(dx,dy);
   if(d<=v){a.x=p[0];a.y=p[1];a.path.shift();if(!a.path.length){
    if(a.dest==="out"){a.here=false;a.mode="gone"}
-   else if(a.dest==="coffee"){a.mode="wait";a.wait=4+Math.random()*3;a.say="续杯 ☕";a.sayT=2.5;a.face=Math.PI;a.hadCup=true}
-   else if(a.dest==="visit"){a.mode="wait";a.wait=6;a.face=-Math.PI/2;const h=AG[a.visit];a.say=["聊聊进度？","这个你看下","帮我评审一下","数据出来了"][a.i%4];a.sayT=3;if(h){setTimeout(()=>{h.say=["好啊","没问题","马上看","收到"][h.i%4];h.sayT=2.5},1200)}}
-   else{a.mode="seat";a.hadCup=a.hadCup&&a.dest==="seat"}}}
+   else if(a.dest==="coffee"){a.mode="wait";a.wait=4+Math.random()*3;a.say="续杯 ☕";a.sayT=2.5;a.face=Math.PI/2;a.cupNext=true}
+   else if(a.dest==="visit"){a.mode="wait";a.wait=6;a.face=Math.PI/2;const h=AG[a.visit];a.say=["聊聊进度？","这个你看下","帮我评审一下","数据出来了","这个盘口规则…"][a.i%5];a.sayT=3;if(h)setTimeout(()=>{h.say=["好啊","没问题","马上看","收到！","我想想"][h.i%5];h.sayT=2.5},1200)}
+   else if(a.dest==="sofa"){a.mode="rest";a.wait=10+Math.random()*8;a.say=["休息五分钟","伸个懒腰","喝口水"][a.i%3];a.sayT=2.5}
+   else{a.mode="seat";a.hasCup=a.cupNext;a.cupNext=false;if(a.arrive){a.arrive=false;burst(a,0xf5c451);floatText(a,"+ 打卡","#f5c451")}}}}
   else{a.x+=dx/d*v;a.y+=dy/d*v}return}
- if(a.mode==="wait"){a.wait-=dt;if(a.wait<=0){const[hx,hy]=homeOf(a);route(a,hx,hy,"seat")}return}
- if(a.mode==="seat"&&a.want==="desk"&&(a.st==="working"||a.st==="focus")&&!RM){a.trip-=dt;if(a.trip<=0){a.trip=35+Math.random()*70;
-  if(Math.random()<.5){route(a,COFFEE[0]-40+Math.random()*30,COFFEE[1]+40,"coffee")}
-  else{const hs=STAFF.map(s=>AG[s.id]).filter(b=>b!==a&&b.mode==="seat"&&b.want==="desk");if(hs.length){const h=hs[Math.floor(Math.random()*hs.length)],[sx,sy]=seatOfDesk(h.s.id);a.visit=h.s.id;route(a,sx-55,sy,"visit")}}}}
+ if(a.mode==="wait"||a.mode==="rest"){a.wait-=dt;if(a.wait<=0){a.sofa=null;const[hx,hy]=homeOf(a);route(a,hx,hy,"seat")}return}
+ if(a.mode==="seat"&&a.want==="desk"&&(a.st==="working"||a.st==="focus")&&!RM){a.trip-=dt;if(a.trip<=0){a.trip=30+Math.random()*60;const r=Math.random();
+  if(r<.4)route(a,COFFEE[0]-Math.random()*40,COFFEE[1]+Math.random()*60-30,"coffee");
+  else if(r<.75){const hs=STAFF.map(s=>AG[s.id]).filter(b=>b!==a&&b.mode==="seat"&&b.want==="desk");if(hs.length){const h=hs[Math.floor(Math.random()*hs.length)],[sx,sy]=seatOf(h.s.id);a.visit=h.s.id;route(a,sx-58,sy,"visit")}}
+  else{const used=new Set(STAFF.map(s=>AG[s.id].sofa).filter(Boolean)),free=SOFA.map((p,k)=>k).filter(k=>!used.has(k));if(free.length){const k=free[Math.floor(Math.random()*free.length)];a.sofa=k;route(a,SOFA[k][0],SOFA[k][1],"sofa")}}}}
 }
 
 function pose(a){
- const m=a.m,[x,z]=w3(a.x,a.y),t=a.t;m.root.visible=a.here;if(!a.here)return;
- m.root.position.set(x,0,z);
- const seated=a.mode==="seat",atDesk=seated&&a.want==="desk",typing=atDesk&&a.st!=="blocked";
- let rot=a.face;if(atDesk)rot=0;else if(seated&&a.want==="meet"){const[tx,tz]=w3(...TABLE);rot=Math.atan2(tx-x,tz-z)}
- m.root.rotation.y+=(((rot-m.root.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI)*.2;
- if(seated){m.body.position.y=-.32;m.legs.forEach(l=>l.rotation.x=-1.45);
-  const k=RM?0:typing?Math.sin(t*(a.st==="focus"?18:12)):0;m.arms[0].rotation.x=-1.15+k*.12;m.arms[1].rotation.x=-1.15-k*.12;
-  m.head.rotation.x=typing?.18+(RM?0:Math.sin(t*1.7)*.04):0;m.head.rotation.y=RM?0:Math.sin(t*.4+a.i)*.25*(typing?.3:1)}
- else{m.body.position.y=a.mode==="walk"?Math.abs(Math.sin(a.walk*9))*.05:0;const sw=a.mode==="walk"&&!RM?Math.sin(a.walk*9)*.6:0;
-  m.legs[0].rotation.x=sw;m.legs[1].rotation.x=-sw;m.arms[0].rotation.x=-sw*.8;m.arms[1].rotation.x=a.hadCup?-.9:sw*.8;m.head.rotation.x=0;m.head.rotation.y=0}
- m.phones.visible=a.st==="focus"||(s=>s==="web-scraper")(a.s.id)&&seated;
- m.cup.visible=!!a.hadCup&&!seated;
- const md=a.mood||3;m.mouth.rotation.z=md>=4?Math.PI:0;m.mouth.position.y=md>=4?-.08:-.13;m.mouth.scale.set(1,md===3?.2:1,1);
- // 气泡
- if(a.st==="blocked"&&a.here){if(a.bubKey!=="!")drawBubble(a,"",true);m.bub.position.y=3.2+(RM?0:Math.sin(t*4)*.08)}
- else if(a.sayT>0&&a.say){if(a.bubKey!==a.say)drawBubble(a,a.say)}
- else if(a===hover&&a.st!=="none"){const r=today(a.s.id),tx=r?((r.outAt?r.moodEndText:r.moodText)||"").slice(0,14):"";if(tx&&a.bubKey!==tx)drawBubble(a,tx);else if(!tx)m.bub.visible=false}
- else{m.bub.visible=false;a.bubKey=null}
- m.lab.position.y=seated?2.25:2.55;m.bub.position.y=seated?2.9:3.2;
+ const m=a.m,t=a.t;m.root.visible=a.here;if(!a.here){a.el.root.style.display="none";return}const[x,z]=w3(a.x,a.y);m.root.position.set(x,0,z);
+ const seated=a.mode==="seat"||a.mode==="rest",atDesk=a.mode==="seat"&&a.want==="desk",typing=atDesk&&a.st!=="blocked";
+ let rot=a.face;if(atDesk)rot=0;else if(a.mode==="rest")rot=Math.PI;else if(a.mode==="seat"&&a.want==="meet"){const[tx,tz]=w3(...TABLE);rot=Math.atan2(tx-x,tz-z)}
+ m.root.rotation.y+=(((rot-m.root.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI)*.18;
+ if(seated){m.body.position.y=a.mode==="rest"?-.12:-.08;m.legs.forEach(l=>l.rotation.x=-1.5);
+  const k=RM?0:typing?Math.sin(t*(a.st==="focus"?18:12)):0;
+  if(a.mode==="rest"){m.arms[0].rotation.x=-.3;m.arms[1].rotation.x=-.3;m.arms[0].rotation.z=-.4;m.arms[1].rotation.z=.4}
+  else{m.arms[0].rotation.z=0;m.arms[1].rotation.z=0;m.arms[0].rotation.x=-1.2+k*.12;m.arms[1].rotation.x=-1.2-k*.12}
+  m.head.rotation.x=typing?.12+(RM?0:Math.sin(t*1.7)*.04):a.mode==="rest"?-.15:0;m.head.rotation.y=RM?0:Math.sin(t*.4+a.i)*(typing?.08:.3);m.body.rotation.z=0}
+ else{const wk=a.mode==="walk"&&!RM,sw=wk?Math.sin(a.walk*10)*.7:0;m.body.position.y=wk?Math.abs(Math.sin(a.walk*10))*.06:(RM?0:Math.sin(t*2)*.015);
+  m.legs[0].rotation.x=sw;m.legs[1].rotation.x=-sw;m.arms[0].rotation.z=0;m.arms[1].rotation.z=0;m.arms[0].rotation.x=-sw*.8;m.arms[1].rotation.x=a.cupNext?-1:sw*.8;m.head.rotation.x=0;m.head.rotation.y=0;m.body.rotation.z=wk?Math.sin(a.walk*10)*.04:0}
+ m.phones.visible=a.st==="focus"&&atDesk;m.cup.visible=!!a.cupNext&&a.mode!=="seat";
+ const md=a.mood||3;m.mouth.rotation.z=md>=4?Math.PI:0;m.mouth.position.y=md>=4?-.1:-.17;m.mouth.scale.set(1,md===3?.25:1,1);
+ const top=seated?2.25:2.5;
+ if(a.st==="blocked"){if(a.bubKey!=="!")bubble(a,"",true)}
+ else if(a.sayT>0&&a.say){if(a.bubKey!==a.say)bubble(a,a.say)}
+ else if(a===hover&&a.st!=="none"){const r=today(a.s.id),tx=r?((r.outAt?r.moodEndText:r.moodText)||"").slice(0,16):"";if(tx){if(a.bubKey!==tx)bubble(a,tx)}else hideB(a)}
+ else hideB(a);
+ V.set(x,top,z);const far=cam.position.distanceTo(V);V.project(cam);const e=a.el.root;
+ if(V.z>1||V.z<-1){e.style.display="none";return}
+ e.style.display="";e.style.transform=`translate(${(V.x+1)/2*cv.clientWidth}px,${(1-V.y)/2*cv.clientHeight}px) translate(-50%,-100%)`;
+ const near=far<22||a===SEL||a===hover;if(near!==a.near){a.near=near;e.classList.toggle("near",near)}
+ e.style.zIndex=a===SEL||a===hover?200:Math.round(100-far);
 }
 
-let chat=4;
-function chatter(dt){chat-=dt;if(chat>0||RM)return;chat=4+Math.random()*5;
+function hideB(a){if(a.bubKey!==null){a.el.bb.className="bb";a.bubKey=null}}
+const V=new T.Vector3();
+// 特效：粒子
+const FX=[];
+function burst(a,col){if(RM)return;const[x,z]=w3(a.x,a.y),n=46,pos=new Float32Array(n*3),vel=[];
+ for(let k=0;k<n;k++){pos.set([x,1.2,z],k*3);const an=Math.random()*Math.PI*2,sp=1+Math.random()*2.2;vel.push([Math.cos(an)*sp,2+Math.random()*3,Math.sin(an)*sp])}
+ const geo=new T.BufferGeometry();geo.setAttribute("position",new T.BufferAttribute(pos,3));
+ const p=new T.Points(geo,new T.PointsMaterial({color:col,size:.16,transparent:true,blending:T.AdditiveBlending,depthWrite:false}));scene.add(p);
+ const ring=mk(new T.RingGeometry(.2,.35,40),new T.MeshBasicMaterial({color:col,transparent:true,blending:T.AdditiveBlending,side:T.DoubleSide,depthWrite:false}),x,.06,z,scene,false);ring.rotation.x=-Math.PI/2;
+ FX.push({p,vel,ring,t:0})}
+function floatText(a,text,col){if(RM)return;const t=ctex(256,96,g=>{g.font=`900 54px ${FONT}`;g.textAlign="center";g.textBaseline="middle";g.lineWidth=8;g.strokeStyle="rgba(0,0,0,.6)";g.strokeText(text,128,50);g.fillStyle=col;g.fillText(text,128,50)});
+ const sp=new T.Sprite(new T.SpriteMaterial({map:t,transparent:true,depthTest:false,toneMapped:false}));const[x,z]=w3(a.x,a.y);sp.position.set(x,2.6,z);sp.scale.set(1.8,.68,1);sp.renderOrder=12;scene.add(sp);FX.push({sp,t:0})}
+function fx(dt){for(let k=FX.length-1;k>=0;k--){const f=FX[k];f.t+=dt;
+ if(f.p){const pa=f.p.geometry.attributes.position;for(let j=0;j<f.vel.length;j++){const v=f.vel[j];v[1]-=5*dt;pa.array[j*3]+=v[0]*dt;pa.array[j*3+1]=Math.max(.05,pa.array[j*3+1]+v[1]*dt);pa.array[j*3+2]+=v[2]*dt}pa.needsUpdate=true;f.p.material.opacity=Math.max(0,1-f.t/1.6);const s=1+f.t*6;f.ring.scale.set(s,s,s);f.ring.material.opacity=Math.max(0,1-f.t/1.1)}
+ if(f.sp){f.sp.position.y+=dt*.9;f.sp.material.opacity=Math.max(0,1-f.t/1.8)}
+ if(f.t>1.9){if(f.p){scene.remove(f.p,f.ring);f.p.geometry.dispose()}if(f.sp)scene.remove(f.sp);FX.splice(k,1)}}}
+// 漂浮光尘
+const dust=(()=>{const n=320,pos=new Float32Array(n*3);for(let k=0;k<n;k++)pos.set([(Math.random()-.5)*36,Math.random()*6,(Math.random()-.5)*22],k*3);const g=new T.BufferGeometry();g.setAttribute("position",new T.BufferAttribute(pos,3));const p=new T.Points(g,new T.PointsMaterial({color:0xbfe9ff,size:.06,transparent:true,opacity:.55,blending:T.AdditiveBlending,depthWrite:false}));scene.add(p);return p})();
+// 选中光圈、光柱
+const hRing=mk(new T.RingGeometry(.55,.68,48),new T.MeshBasicMaterial({color:0x46e0ff,transparent:true,opacity:.9,blending:T.AdditiveBlending,side:T.DoubleSide,depthWrite:false}),0,.05,0,scene,false);hRing.rotation.x=-Math.PI/2;hRing.visible=false;
+const sRing=mk(new T.RingGeometry(.6,.8,6),new T.MeshBasicMaterial({color:0xf5c451,transparent:true,blending:T.AdditiveBlending,side:T.DoubleSide,depthWrite:false}),0,.06,0,scene,false);sRing.rotation.x=-Math.PI/2;sRing.visible=false;
+const beam=mk(new T.CylinderGeometry(.55,.75,8,32,1,true),new T.MeshBasicMaterial({color:0xf5c451,transparent:true,opacity:.12,blending:T.AdditiveBlending,side:T.DoubleSide,depthWrite:false}),0,4,0,scene,false);beam.visible=false;
+
+// 镜头
+let fly=null;
+function flyTo(pos,tgt,dur=1.2){if(RM){cam.position.copy(pos);ctl.target.copy(tgt);return}fly={p0:cam.position.clone(),t0:ctl.target.clone(),p1:pos,t1:tgt,t:0,dur}}
+let back=null;
+function focus(id){SEL=AG[id];STAFF.forEach(s=>plate(AG[s.id]));const[x,z]=w3(SEL.x,SEL.y);back={p:cam.position.clone(),t:ctl.target.clone()};flyTo(new T.Vector3(x+1.2,5,z+7),new T.Vector3(x,1.3,z),1.1)}
+function unfocus(){const was=SEL;SEL=null;if(was)plate(was);if(back){flyTo(back.p,back.t,1);back=null}}
+document.getElementById("vReset").onclick=()=>flyTo(HOME.pos.clone(),HOME.tgt.clone());
+document.getElementById("vTop").onclick=()=>flyTo(new T.Vector3(0,40,.6),new T.Vector3(0,0,0));
+
+// 辉光后期
+let composer=null,bloom=null;
+if(T.EffectComposer&&T.UnrealBloomPass){composer=new T.EffectComposer(R);composer.addPass(new T.RenderPass(scene,cam));bloom=new T.UnrealBloomPass(new T.Vector2(512,512),.85,.55,.72);composer.addPass(bloom);if(T.GammaCorrectionShader)composer.addPass(new T.ShaderPass(T.GammaCorrectionShader))}
+
+let night=false;
+function ambience(){night=drawSky();hemi.intensity=night?.38:.7;sun.intensity=night?.55:1.25;sun.color.setHex(night?0x9fb4ff:0xfff1dc);scene.background=new T.Color(night?0x070a14:0x1a2238);if(bloom)bloom.strength=night?1.0:.7}
+ambience();setInterval(ambience,60000);
+
+function size(){const w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();if(composer){composer.setSize(w,h);bloom.resolution.set(w/2,h/2)}}
+new ResizeObserver(size).observe(cv);size();
+
+let last=performance.now(),intro=0,chat=4;
+function chatter(dt){chat-=dt;if(chat>0||RM)return;chat=3+Math.random()*4;
  const c=STAFF.map(s=>AG[s.id]).filter(a=>a.here&&a.mode==="seat"&&a.sayT<=0&&a.st!=="blocked");if(!c.length)return;
  const a=c[Math.floor(Math.random()*c.length)],r=today(a.s.id);if(!r)return;
- const pool=[r.outAt?r.moodEndText:r.moodText,r.plan?.split(/[，。；,;]/)[0]].filter(Boolean);let t=pool[Math.floor(Math.random()*pool.length)]||"";if(t.length>14)t=t.slice(0,13)+"…";a.say=t;a.sayT=4}
-
-function lightByHour(){const h=new Date().getHours(),night=h>=20||h<6;hemi.intensity=night?.45:.85;sun.intensity=night?.25:.75;scene.background=new T.Color(night?0x1b1e26:0xd9d4cc)}
-lightByHour();drawClock();setInterval(()=>{drawClock();lightByHour()},30000);
-
-function size(){const w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
-new ResizeObserver(size).observe(cv);size();
-let last=performance.now();
+ const pool=[r.outAt?r.moodEndText:r.moodText,r.plan?.split(/[，。；,;]/)[0]].filter(Boolean);let t=pool[Math.floor(Math.random()*pool.length)]||"";if(t.length>13)t=t.slice(0,12)+"…";a.say=t;a.sayT=4}
 function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;
- for(const s of STAFF){const a=AG[s.id];step(a,dt);pose(a)}chatter(dt);ctl.update();R.render(scene,cam);requestAnimationFrame(loop)}
+ if(intro<1&&!RM){intro=Math.min(1,intro+dt/2.6);const e=1-Math.pow(1-intro,3);cam.position.set(0,60+(25-60)*e,70+(24-70)*e);if(intro>=1){}}
+ else if(intro<1){intro=1;cam.position.copy(HOME.pos)}
+ if(fly){fly.t+=dt/fly.dur;const e=fly.t>=1?1:1-Math.pow(1-fly.t,3);cam.position.lerpVectors(fly.p0,fly.p1,e);ctl.target.lerpVectors(fly.t0,fly.t1,e);if(fly.t>=1)fly=null}
+ for(const s of STAFF){const a=AG[s.id];step(a,dt);pose(a)}
+ chatter(dt);fx(dt);
+ for(const k in SCRT)SCRT[k].offset.y=(SCRT[k].offset.y+dt*(k==="code"?.05:.015))%1;
+ if(window.__holo)window.__holo.rotation.y+=dt*.8;
+ if(!RM){const pa=dust.geometry.attributes.position;for(let k=0;k<pa.count;k++){let y=pa.array[k*3+1]+dt*.12;if(y>6)y=0;pa.array[k*3+1]=y}pa.needsUpdate=true}
+ if(hover&&hover.here){const[x,z]=w3(hover.x,hover.y);hRing.position.set(x,.05,z);hRing.visible=true;hRing.rotation.z+=dt*1.5}else hRing.visible=false;
+ if(SEL&&SEL.here){const[x,z]=w3(SEL.x,SEL.y);sRing.position.set(x,.06,z);beam.position.set(x,4,z);sRing.visible=beam.visible=true;sRing.rotation.z-=dt;const pu=1+Math.sin(now/300)*.06;sRing.scale.set(pu,pu,pu);beam.material.opacity=.1+Math.sin(now/400)*.04}else sRing.visible=beam.visible=false;
+ ctl.update();composer?composer.render():R.render(scene,cam);requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
+document.getElementById("load").remove();
 
-// 点击 / 悬停
-const ray=new T.Raycaster(),ptr=new T.Vector2();
+// 交互
+const ray=new T.Raycaster(),ptr=new T.Vector2(),tip=document.getElementById("tip");
 function pick(e){const r=cv.getBoundingClientRect();ptr.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ptr,cam);
  const objs=[];for(const s of STAFF){const a=AG[s.id];if(a.here)objs.push(a.m.root);objs.push(DK[s.id].g)}
- const hit=ray.intersectObjects(objs,true).find(h=>h.object.userData.id||h.object.parent?.userData?.id);
- if(hit){const id=hit.object.userData.id;if(id)return AG[id]}
- for(const h of ray.intersectObjects(STAFF.map(s=>DK[s.id].g),true)){let o=h.object;while(o&&!o.userData.desk)o=o.parent;if(o)return AG[o.userData.desk]}return null}
-STAFF.forEach(s=>DK[s.id].g.userData.desk=s.id);
-const tip=document.getElementById("tip");let down=null;
-cv.addEventListener("pointerdown",e=>{down=[e.clientX,e.clientY]});
+ for(const h of ray.intersectObjects(objs,true)){if(h.object.isSprite)continue;let o=h.object;if(o.userData.id)return AG[o.userData.id];while(o&&!o.userData.desk)o=o.parent;if(o)return AG[o.userData.desk]}return null}
+let down=null;
+cv.addEventListener("pointerdown",e=>{down=[e.clientX,e.clientY];fly=null});
 cv.addEventListener("pointermove",e=>{if(e.buttons){tip.style.display="none";return}const a=pick(e);hover=a&&a.here?a:null;cv.style.cursor=a?"pointer":"grab";
- if(a){const st=stOf(today(a.s.id));tip.textContent=a.s.name+" · "+ST[st][0];tip.style.display="block";tip.style.left=Math.min(e.clientX+14,innerWidth-270)+"px";tip.style.top=e.clientY+14+"px"}else tip.style.display="none"});
+ if(a){tip.textContent=a.s.no+" "+a.s.name+" · "+a.s.role+" · "+ST[stOf(today(a.s.id))][0];tip.style.display="block";tip.style.left=Math.min(e.clientX+14,innerWidth-270)+"px";tip.style.top=e.clientY+14+"px"}else tip.style.display="none"});
 cv.addEventListener("pointerleave",()=>{hover=null;tip.style.display="none"});
 cv.addEventListener("pointerup",e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;const a=pick(e);if(a){tip.style.display="none";detail(a.s.id)}});
-document.getElementById("vReset").onclick=()=>{cam.position.set(0,21,17);ctl.target.set(0,0,.6)};
-document.getElementById("vTop").onclick=()=>{cam.position.set(0,30,.5);ctl.target.set(0,0,0)};
 
-window.OFFICE={sync,setLoaded(){loaded=true}};sync();
-document.fonts&&document.fonts.ready.then(()=>sync());
-}
-document.getElementById("dClose").onclick=()=>document.getElementById("dlg").close();
-document.getElementById("dlg").addEventListener("close",()=>{openId=null});
-document.getElementById("bIn").onclick=checkIn;
-document.getElementById("bOut").onclick=checkOut;
+window.OFFICE={sync,focus,unfocus,setLoaded(){loaded=true}};sync();
+document.fonts&&document.fonts.ready.then(()=>{STAFF.forEach(s=>plate(AG[s.id]));drawWall()});
 render();
-msg("正在连接云端考勤记录……");
+}
 
-const timer=setTimeout(()=>msg("云端记录加载较慢，可以先浏览员工资料。"),10000);
+/* ---------- 云端数据 ---------- */
+msg("正在连接云端考勤记录……",true);
+const timer=setTimeout(()=>msg("云端记录加载较慢，可以先逛逛办公室。"),10000);
 (async()=>{
  try{
-  sample=await claude.use("sample");
-  db=await claude.use("db");
+  sample=await claude.use("sample");db=await claude.use("db");
   if(!db){clearTimeout(timer);msg("登录后才能保存考勤记录。");render();return}
   const since=new Date();since.setDate(since.getDate()-60);
   db.collection("att").where("date",">=",ymd(since)).onSnapshot(snap=>{
    clearTimeout(timer);window.OFFICE&&OFFICE.setLoaded();att={};for(const d of snap.docs){const v=d.data();att[v.date+"_"+v.id]=v}
    const n=STAFF.filter(s=>today(s.id)?.inAt).length;
-   if(!busy)msg(!sample?"":n===0?"今天还没有人打卡，点「全员上班打卡」开始新的一天。":n<17?"还有 "+(17-n)+" 位员工没到岗。":"");
+   if(!busy)msg(!sample?"":n===0?"今天还没有人打卡，点「全员上班打卡」开始新的一天。":n<N?"还有 "+(N-n)+" 位员工没到岗。":"");
    render()},e=>{clearTimeout(timer);msg("读取考勤失败："+(e.message||e))});
   db.collection("tasks").onSnapshot(snap=>{tasks={};for(const d of snap.docs){const v=d.data();tasks[v.id]=v}});
  }catch(e){clearTimeout(timer);msg("云端连接失败："+(e.message||e))}
