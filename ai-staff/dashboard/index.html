@@ -30,8 +30,8 @@ button:disabled{opacity:.5;cursor:default}
  <div><h1>AI 员工总部</h1><p id="today">今天</p></div>
  <div class="tabs" role="group" aria-label="切换办公室">
   <button data-v="pm" aria-pressed="true">预测市场总部<small id="tpm">25 人</small></button>
-  <button data-v="rs" aria-pressed="false">rstart 办公室<small id="trs">3 人</small></button>
-  <button data-v="all" aria-pressed="false">两边一起看<small id="tall">28 人</small></button>
+  <button data-v="rs" aria-pressed="false">rstart 办公室<small id="trs">6 人</small></button>
+  <button data-v="all" aria-pressed="false">两边一起看<small id="tall">31 人</small></button>
  </div>
  <div class="acts"><span class="auto"><i></i>上班 10:00–19:00 · 每 3 小时汇报</span><button class="pri" id="bRun">立即更新状态</button></div>
 </header>
@@ -194,8 +194,10 @@ const OFF=[
    [["预测市场中心","#fbe3d2",["market-curator","resolution-oracle","quant-risk","research-analyst","compliance-officer","finance-controller"]]],
    [["产品与增长","#ece3fa",["product-designer","brand-designer","content-writer","seo-specialist","social-media-creator","growth-community"]]]]},
  {key:"rs",name:"rstart 办公室",pre:"RS",people:[
-  ["rs-customer-support","customer-support","宋晓琳",1,"客服专员"],["rs-liveops-manager","liveops-manager","彭丽娟",1,"节日活动运营"],["rs-qa-tester","qa-tester","甘慧仪",1,"测试员（每日巡检）"]],
-  rows:[[["客服","#d6f0f2",["rs-customer-support"]],["节日活动","#f6e7b8",["rs-liveops-manager"]],["网站测试","#d6e4fb",["rs-qa-tester"]]]]}];
+  ["rs-customer-support","customer-support","宋晓琳",1,"客服专员"],["rs-liveops-manager","liveops-manager","彭丽娟",1,"节日活动运营"],["rs-finance-controller","finance-controller","袁淑慧",1,"财务与风控"],
+  ["rs-qa-tester","qa-tester","甘慧仪",1,"测试员（每日试玩）"],["rs-software-engineer","software-engineer","邓晨",0,"技术员（修 bug）"],["rs-code-reviewer","code-reviewer","骆家明",0,"检查员"]],
+  rows:[[["客服与活动","#d6f0f2",["rs-customer-support","rs-liveops-manager"]],["财务与风控","#f9dede",["rs-finance-controller"]]],
+   [["技术部","#d6e4fb",["rs-qa-tester","rs-software-engineer","rs-code-reviewer"]]]]}];
 
 const STAFF=[];
 OFF.forEach(o=>o.people.forEach(([id,slug,name,f,title],k)=>{const r=ROLE[slug];const[full,short]=name.split("|");STAFF.push({id,slug,o,no:o.pre+"-"+String(k+1).padStart(3,"0"),name:full,short:short||full,f,role:title||r[0],color:r[1],skills:r[2],tools:r[3],duty:r[4],i:STAFF.length})}));
