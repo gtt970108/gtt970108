@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI 员工看板</title>
-<meta name="claude:search" content="AI 员工团队的考勤与状态看板。每位 AI 员工每天上班打卡、下班打卡，显示今天的心情、工作状态、等级和掌握的技能，老板可以给每个人布置今日任务。类似办公室考勤墙和团队状态面板。">
+<meta name="claude:search" content="AI 员工团队的 3D 办公室考勤看板。上帝视角俯看整层办公室，AI 员工小人会走进来坐到工位打字、倒咖啡、串门、开会、下班离开；每天上班和下班打卡，显示心情、工作状态、等级和技能，老板可以给每个人布置任务。类似模拟人生式的虚拟办公室。">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#fff,#1d1f22);--ink:light-dark(#111,#eceef0);--mute:light-dark(#5d6168,#9ba0a8);--line:light-dark(#d3d5d9,#2e3136);--acc:#ff4f00;--ok:light-dark(#17803d,#4ade80);--warn:light-dark(#b45309,#fbbf24);--bad:light-dark(#b91c1c,#f87171)}
@@ -61,7 +61,9 @@ header button.pri{background:var(--acc);border-color:var(--acc)}
 <style>
 .office{margin:16px 0 10px;border-radius:16px;overflow:hidden;background:#2a2622;border:1px solid var(--line)}
 .ov{overflow-x:auto}
-#cv{display:block;width:100%;min-width:720px;aspect-ratio:1000/660;cursor:default;touch-action:pan-x pan-y}
+#cv{display:block;width:100%;aspect-ratio:16/10;cursor:grab;touch-action:none}
+@media(max-width:600px){#cv{aspect-ratio:4/5}}
+.vbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}.vbar span{color:var(--mute);font-size:14px}
 #tip{position:fixed;pointer-events:none;background:#111;color:#eee;font-size:13px;padding:6px 10px;border-radius:8px;display:none;z-index:5;max-width:260px}
 .roster{display:flex;flex-wrap:wrap;gap:8px;padding:6px 0 40px}
 .roster button{display:flex;align-items:center;gap:8px;font-size:14px;padding:0 12px;min-height:40px}
@@ -69,8 +71,8 @@ header button.pri{background:var(--acc);border-color:var(--acc)}
 .roster small{color:var(--mute)}
 </style>
 <main class="wrap">
- <div class="office"><div class="ov"><canvas id="cv" aria-label="办公室：17 位 AI 员工的工位，点员工查看详情" role="img"></canvas></div></div>
- <p class="note">点办公室里的员工，或下面的名字，查看今日计划、技能和出勤。</p>
+ <div class="office"><canvas id="cv" aria-label="3D 办公室：17 位 AI 员工的工位，点员工查看详情" role="img"></canvas></div>
+ <div class="vbar"><button id="vReset">默认视角</button><button id="vTop">正上方俯视</button><span>拖动旋转 · 滚轮或双指缩放 · 右键拖动平移 · 点员工看详情</span></div>
  <div class="roster" id="grid"></div>
 </main>
 <div id="tip"></div>
@@ -92,6 +94,8 @@ textarea{width:100%;min-height:80px;font:16px/1.5 inherit;font-family:inherit;pa
 </style>
 <dialog id="dlg" aria-labelledby="dName"><div class="dh"><div class="av" id="dAv"></div><div><div class="nm" id="dName"></div><div class="rl" id="dRole"></div></div><button class="x" id="dClose" aria-label="关闭">关闭</button></div><div class="db" id="dBody"></div></dialog>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script>
 {
 const STAFF=[
@@ -235,215 +239,219 @@ progress 是对早上计划的完成度 0–100。
 
 document.getElementById("grid").addEventListener("click",e=>{const c=e.target.closest("[data-id]");if(c)detail(c.dataset.id)});
 
-/* ---------- 会动的办公室 ---------- */
-const W=1000,H=660,cv=document.getElementById("cv"),cx=cv.getContext("2d");
+/* ---------- 3D 上帝视角办公室 ---------- */
+const cv=document.getElementById("cv");
 const RM=matchMedia("(prefers-reduced-motion:reduce)").matches;
-const SEAT={"team-lead":[120,170],"software-engineer":[320,170],"code-reviewer":[450,170],"qa-tester":[580,170],"devops-sre":[710,170],"security-engineer":[840,170],
+const DESK={"team-lead":[120,170],"software-engineer":[320,170],"code-reviewer":[450,170],"qa-tester":[580,170],"devops-sre":[710,170],"security-engineer":[840,170],
 "customer-support":[120,340],"market-curator":[320,340],"resolution-oracle":[450,340],"quant-risk":[580,340],"compliance-officer":[710,340],"data-analyst":[840,340],
 "web-scraper":[120,510],"seo-specialist":[320,510],"content-writer":[450,510],"product-designer":[580,510],"growth-community":[710,510]};
-const DOOR=[232,672],COFFEE=[952,96],TABLE=[885,540],CORX=232;
-const SKIN=["#f1c7a3","#e0a983","#c68a62","#f6d4b8","#a8714f","#e8b894"];
-const HAIR=["#2b1d16","#111","#5a3b22","#8b5a2b","#3a3a3a","#c9a06a","#6b2d2d"];
+const DOOR=[232,690],COFFEE=[952,96],TABLE=[885,540],CORX=232;
+const SKIN=[0xf1c7a3,0xe0a983,0xc68a62,0xf6d4b8,0xa8714f,0xe8b894];
+const HAIR=[0x2b1d16,0x111111,0x5a3b22,0x8b5a2b,0x3a3a3a,0xc9a06a,0x6b2d2d];
 const GLASS=new Set(["code-reviewer","data-analyst","quant-risk","resolution-oracle","security-engineer"]);
-const AG={};
-STAFF.forEach((s,i)=>{const[x,y]=SEAT[s.id];AG[s.id]={s,i,x,y,here:false,mode:"gone",path:[],want:"gone",seat:null,t:Math.random()*9,nextTrip:20+Math.random()*60,wait:0,face:1,say:"",sayT:0,walk:0}});
-let first=true,loaded=false,hover=null,scale=1;
+const w3=(x,y)=>[x/40-12.5,y/40-8.25];
+const seatOfDesk=id=>{const[x,y]=DESK[id];return[x,y-38]};
 
-const aisleOf=y=>y<120?95:y<260?255:y<430?425:595;
-function route(a,tx,ty){
- const p=[],a1=aisleOf(a.y),a2=ty>=640?595:aisleOf(ty);
- p.push([a.x,a1]);
- if(a1!==a2){p.push([CORX,a1]);p.push([CORX,a2])}
- p.push([tx,a2]);p.push([tx,ty]);
- a.path=p;a.mode="walk";
+if(!window.THREE){msg("3D 引擎没加载成功，请刷新页面重试。")}else{
+const T=THREE;
+const R=new T.WebGLRenderer({canvas:cv,antialias:true});
+R.setPixelRatio(Math.min(2,devicePixelRatio||1));R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;
+const scene=new T.Scene();
+const cam=new T.PerspectiveCamera(38,1.6,.1,200);cam.position.set(0,21,17);
+const ctl=new T.OrbitControls(cam,cv);ctl.target.set(0,0,.6);ctl.enableDamping=true;ctl.maxPolarAngle=1.3;ctl.minDistance=6;ctl.maxDistance=42;ctl.update();
+const hemi=new T.HemisphereLight(0xffffff,0x8a7560,.85);scene.add(hemi);
+const sun=new T.DirectionalLight(0xffffff,.75);sun.position.set(9,22,10);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-16,right:16,top:12,bottom:-12,near:1,far:60});scene.add(sun);
+const M=(c,o={})=>new T.MeshLambertMaterial({color:c,...o});
+const box=(w,h,d,c,x,y,z,par=scene,sh=true)=>{const m=new T.Mesh(new T.BoxGeometry(w,h,d),typeof c==="number"?M(c):c);m.position.set(x,y,z);m.castShadow=sh;m.receiveShadow=true;par.add(m);return m};
+const cyl=(rt,rb,h,c,x,y,z,par=scene)=>{const m=new T.Mesh(new T.CylinderGeometry(rt,rb,h,20),typeof c==="number"?M(c):c);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;par.add(m);return m};
+const sph=(r,c,x,y,z,par)=>{const m=new T.Mesh(new T.SphereGeometry(r,20,14),typeof c==="number"?M(c):c);m.position.set(x,y,z);m.castShadow=true;par.add(m);return m};
+
+function canvasTex(wd,ht,draw){const c=document.createElement("canvas");c.width=wd;c.height=ht;const g=c.getContext("2d");draw(g);const t=new T.CanvasTexture(c);t.anisotropy=4;return t}
+const FONT='"Noto Sans SC",Geist,sans-serif';
+
+// 地板、地毯、墙
+const floor=new T.Mesh(new T.PlaneGeometry(27,18),M(0xcdb38f));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
+const plank=canvasTex(512,512,g=>{g.fillStyle="#cdb38f";g.fillRect(0,0,512,512);g.strokeStyle="rgba(90,60,30,.18)";g.lineWidth=3;for(let y=0;y<512;y+=32){g.beginPath();g.moveTo(0,y);g.lineTo(512,y);g.stroke();const o=(y/32%2)*128;for(let x=o;x<512;x+=256){g.beginPath();g.moveTo(x,y);g.lineTo(x,y+32);g.stroke()}}});
+plank.wrapS=plank.wrapT=T.RepeatWrapping;plank.repeat.set(6,4);floor.material=new T.MeshLambertMaterial({map:plank});
+[[255,92,690,130,"#3d4c5c","研发区"],[255,262,690,130,"#5c4433","预测市场与数据"],[255,432,520,130,"#3f5a48","增长与内容"],[18,262,205,300,"#4b4560","客服与采集"],[790,432,190,210,"#6b5a45","会议区"]].forEach(([x,y,w,h,c,l])=>{
+ const tex=canvasTex(Math.round(w*2),Math.round(h*2),g=>{g.fillStyle=c;g.beginPath();g.roundRect(0,0,w*2,h*2,24);g.fill();g.fillStyle="rgba(255,255,255,.7)";g.font=`700 26px ${FONT}`;g.textBaseline="bottom";g.fillText(l,20,h*2-14)});
+ const p=new T.Mesh(new T.PlaneGeometry(w/40,h/40),new T.MeshLambertMaterial({map:tex,transparent:true}));p.rotation.x=-Math.PI/2;const[cx,cz]=w3(x+w/2,y+h/2);p.position.set(cx,.012,cz);p.receiveShadow=true;scene.add(p)});
+const wallM=M(0xefe7dc);
+box(27,1.1,.25,wallM,0,.55,-9);box(.25,1.1,18,wallM,-13.5,.55,0);box(.25,1.1,18,wallM,13.5,.55,0);
+box(5.4,1.1,.25,wallM,-10.6,.55,9);box(19.3,1.1,.25,wallM,3.8,.55,9);
+const mat=new T.Mesh(new T.PlaneGeometry(1.6,.9),M(0x6b4a2b));mat.rotation.x=-Math.PI/2;mat.position.set(-6.7,.015,8.5);scene.add(mat);
+// 负责人办公室玻璃墙
+const glass=new T.MeshLambertMaterial({color:0xaed8ee,transparent:true,opacity:.28});
+box(5.1,1.4,.06,glass,-10,0.7,-6.45,scene,false);box(.06,1.4,4.25,glass,-12.05,0.7,-4.3,scene,false);box(.06,1.4,3.05,glass,-6.9,0.7,-3.7,scene,false);box(5.13,1.4,.06,glass,-9.5,0.7,-2.2,scene,false);
+// 白板
+const wb=canvasTex(512,160,g=>{});const wbm=new T.Mesh(new T.PlaneGeometry(5,1.55),new T.MeshBasicMaterial({map:wb}));wbm.position.set(-3.5,1.6,-8.85);scene.add(wbm);box(5.2,1.7,.08,0x999999,-3.5,1.6,-8.92);
+function drawBoard(){const c=wb.image,g=c.getContext("2d");g.fillStyle="#fafafa";g.fillRect(0,0,512,160);const n=STAFF.filter(s=>today(s.id)?.inAt).length;g.fillStyle="#c2410c";g.font=`700 46px ${FONT}`;g.textAlign="center";g.fillText("今日到岗 "+n+"/17",256,72);g.fillStyle="#456";g.font=`500 32px ${FONT}`;g.fillText(TODAY,256,124);wb.needsUpdate=true}
+// 时钟
+const clk=canvasTex(256,256,g=>{});const clkm=new T.Mesh(new T.CircleGeometry(.75,32),new T.MeshBasicMaterial({map:clk}));clkm.position.set(4.5,1.7,-8.85);scene.add(clkm);
+function drawClock(){const g=clk.image.getContext("2d"),d=new Date();g.fillStyle="#fff";g.fillRect(0,0,256,256);g.strokeStyle="#222";g.lineWidth=14;g.beginPath();g.arc(128,128,118,0,7);g.stroke();const h=(d.getHours()%12+d.getMinutes()/60)/12*Math.PI*2,m=d.getMinutes()/60*Math.PI*2;g.lineCap="round";g.lineWidth=12;g.beginPath();g.moveTo(128,128);g.lineTo(128+Math.sin(h)*60,128-Math.cos(h)*60);g.stroke();g.lineWidth=7;g.beginPath();g.moveTo(128,128);g.lineTo(128+Math.sin(m)*92,128-Math.cos(m)*92);g.stroke();clk.needsUpdate=true}
+// 咖啡机
+{const[x,z]=w3(...COFFEE);box(1.1,.9,.7,0x333333,x+.2,.45,z-.75);box(1.15,1.0,.75,0x2b2b2b,x+.2,1.4,z-.75);box(.6,.3,.05,0x66ccff,x+.2,1.55,z-.37);cyl(.08,.07,.18,0xffffff,x+.2,.99,z-.55)}
+// 植物
+function plant(x,y,s=1){const[px,pz]=w3(x,y);cyl(.28*s,.22*s,.5*s,0xb4572e,px,.25*s,pz);const lm=M(0x3f7d3a),lm2=M(0x4f9a47);const g=new T.Group();g.position.set(px,.5*s,pz);scene.add(g);[[0,.45,0,.4,lm],[.25,.3,.1,.3,lm2],[-.22,.35,-.1,.32,lm2],[0,.75,.05,.28,lm2]].forEach(([a,b,c,r,m])=>sph(r*s,m,a*s,b*s,c*s,g))}
+[[985,250],[985,420],[30,640],[780,645],[960,640],[200,80]].forEach(p=>plant(...p));
+// 会议桌
+{const[x,z]=w3(...TABLE);cyl(1.35,1.35,.08,0x8a5a35,x,.74,z);cyl(.18,.25,.7,0x5a3a20,x,.35,z)}
+const MEET=[0,1,2,3,4,5,6].map(k=>{const a=k/7*Math.PI*2-Math.PI/2;return[TABLE[0]+Math.cos(a)*78,TABLE[1]+Math.sin(a)*78]});
+MEET.forEach(([x,y])=>{const[px,pz]=w3(x,y);cyl(.28,.28,.08,0x2f3338,px,.45,pz);cyl(.04,.04,.42,0x555555,px,.22,pz)});
+
+// 工位
+const DK={};
+STAFF.forEach(s=>{const[dx,dy]=DESK[s.id],[x,z]=w3(dx,dy),g=new T.Group();g.position.set(x,0,z);scene.add(g);
+ box(2.3,.08,.95,0xe9dcc6,0,.74,0,g);[[-1.05,-.38],[1.05,-.38],[-1.05,.38],[1.05,.38]].forEach(([a,b])=>box(.07,.72,.07,0x9a8466,a,.36,b,g));
+ box(.12,.3,.12,0x333333,0,.93,.22,g);box(1.0,.62,.06,0x222222,0,1.32,.25,g);
+ const scr=new T.Mesh(new T.PlaneGeometry(.92,.54),new T.MeshBasicMaterial({color:0x222831}));scr.position.set(0,1.32,.215);scr.rotation.y=Math.PI;g.add(scr);
+ box(.7,.03,.22,0xcfd3d8,0,.795,-.15,g,false);cyl(.07,.06,.16,0xffffff,-.85,.86,-.1,g);
+ const lamp=box(.35,.12,.2,0x777777,.9,1.15,.15,g);box(.04,.4,.04,0x555555,.9,.95,.15,g);
+ // 椅子
+ const ch=new T.Group();const[,cz]=w3(dx,dy-38);ch.position.set(0,0,cz-z);g.add(ch);
+ box(.62,.08,.6,0x2f3338,0,.46,0,ch);box(.62,.62,.08,0x2f3338,0,.82,-.3,ch);cyl(.04,.04,.4,0x555555,0,.23,0,ch);
+ // 等级徽章（桌面立牌）
+ DK[s.id]={g,scr,lamp,ch}});
+
+// 3D 小人
+function makePerson(s,i){
+ const root=new T.Group(),body=new T.Group();root.add(body);
+ const cM=M(new T.Color(s.color)),sk=M(SKIN[i%SKIN.length]),hr=M(HAIR[(i*3)%HAIR.length]),pants=M(0x2d3340);
+ const legs=[-.13,.13].map(a=>{const p=new T.Group();p.position.set(a,.78,0);body.add(p);box(.2,.76,.22,pants,0,-.38,0,p);box(.22,.1,.3,0x1b1b1b,0,-.76,.05,p);return p});
+ box(.6,.62,.34,cM,0,1.1,0,body);
+ const arms=[-.38,.38].map(a=>{const p=new T.Group();p.position.set(a,1.36,0);body.add(p);box(.15,.56,.16,cM,0,-.26,0,p);sph(.085,sk,0,-.56,0,p);return p});
+ const head=new T.Group();head.position.set(0,1.66,0);body.add(head);
+ sph(.25,sk,0,0,0,head);
+ const hs=i%5,hg=new T.SphereGeometry(.27,20,12,0,Math.PI*2,0,hs===3?1.0:1.45);const hair=new T.Mesh(hg,hr);hair.position.y=.03;hair.rotation.x=-.25;hair.castShadow=true;head.add(hair);
+ if(hs===1)box(.5,.45,.12,hr,0,-.15,-.2,head);if(hs===2)sph(.13,hr,0,.25,-.12,head);if(hs===4)box(.42,.08,.32,hr,0,.22,.08,head);
+ const eM=M(0x222222);sph(.035,eM,-.09,.02,.23,head);sph(.035,eM,.09,.02,.23,head);
+ if(GLASS.has(s.id)){const gm=M(0x111111);[-.09,.09].forEach(a=>{const r=new T.Mesh(new T.TorusGeometry(.06,.012,6,16),gm);r.position.set(a,.02,.245);head.add(r)})}
+ const mouth=new T.Mesh(new T.TorusGeometry(.06,.014,6,12,Math.PI),M(0x7a3b2e));mouth.position.set(0,-.1,.235);head.add(mouth);
+ const phones=new T.Group();phones.visible=false;head.add(phones);{const pm=M(0x222222),cupM=M(0xff4f00);const band=new T.Mesh(new T.TorusGeometry(.29,.025,6,20,Math.PI),pm);band.rotation.z=0;band.position.y=.02;phones.add(band);[-.29,.29].forEach(a=>{const c=new T.Mesh(new T.CylinderGeometry(.09,.09,.08,14),cupM);c.rotation.z=Math.PI/2;c.position.set(a,0,0);phones.add(c)})}
+ const cup=cyl(.07,.06,.15,0xffffff,0,-.6,.1,arms[1]);cup.visible=false;
+ root.traverse(o=>{if(o.isMesh)o.userData.id=s.id});
+ // 名牌
+ const lt=canvasTex(512,128,g=>{}),lab=new T.Sprite(new T.SpriteMaterial({map:lt,depthTest:false,transparent:true}));lab.scale.set(2.6,.65,1);lab.position.y=2.55;lab.renderOrder=10;root.add(lab);
+ const bt=canvasTex(512,128,g=>{}),bub=new T.Sprite(new T.SpriteMaterial({map:bt,depthTest:false,transparent:true}));bub.scale.set(2.6,.65,1);bub.position.y=3.2;bub.renderOrder=11;bub.visible=false;root.add(bub);
+ scene.add(root);
+ return{root,body,legs,arms,head,mouth,phones,cup,lt,lab,bt,bub}
 }
-function seatFor(a){
- if(a.want==="meet"){const ms=STAFF.filter(s=>AG[s.id].want==="meet").map(s=>s.id),k=ms.indexOf(a.s.id),n=Math.max(ms.length,3),ang=-Math.PI/2+k*2*Math.PI/n;return[TABLE[0]+Math.cos(ang)*70,TABLE[1]+Math.sin(ang)*44]}
- return SEAT[a.s.id];
-}
+function drawLabel(a){
+ const g=a.m.lt.image.getContext("2d"),s=a.s,st=a.st||"none",L=lvOf(xpOf(s.id));
+ g.clearRect(0,0,512,128);g.font=`700 38px ${FONT}`;const t=s.name+"  Lv."+L.lv,w=g.measureText(t).width+80;
+ g.fillStyle="rgba(17,17,17,.82)";g.beginPath();g.roundRect(256-w/2,14,w,62,31);g.fill();
+ g.fillStyle={working:"#4ade80",focus:"#4ade80",meeting:"#fbbf24",blocked:"#f87171"}[st]||"#9ba0a8";g.beginPath();g.arc(256-w/2+34,45,11,0,7);g.fill();
+ g.fillStyle="#fff";g.textAlign="left";g.textBaseline="middle";g.fillText(t,256-w/2+56,46);
+ const m=a.mood||0;if(st!=="none"&&st!=="off"){g.font=`500 30px ${FONT}`;g.textAlign="center";g.fillStyle="#ffd166";g.strokeStyle="rgba(0,0,0,.6)";g.lineWidth=5;const st5="★".repeat(m)+"☆".repeat(5-m);g.strokeText(st5,256,102);g.fillText(st5,256,102)}
+ a.m.lt.needsUpdate=true}
+function drawBubble(a,text,alert){
+ const g=a.m.bt.image.getContext("2d");g.clearRect(0,0,512,128);
+ if(alert){g.fillStyle="#dc2626";g.beginPath();g.arc(256,60,44,0,7);g.fill();g.fillStyle="#fff";g.font=`700 64px ${FONT}`;g.textAlign="center";g.textBaseline="middle";g.fillText("!",256,64)}
+ else{g.font=`500 36px ${FONT}`;const w=Math.min(g.measureText(text).width+48,500);g.fillStyle="#fff";g.beginPath();g.roundRect(256-w/2,10,w,76,26);g.fill();g.beginPath();g.moveTo(240,84);g.lineTo(256,110);g.lineTo(272,84);g.fill();g.fillStyle="#222";g.textAlign="center";g.textBaseline="middle";g.fillText(text,256,49)}
+ a.m.bt.needsUpdate=true;a.m.bub.visible=true;a.bubKey=alert?"!":text}
+
+const AG={};
+STAFF.forEach((s,i)=>{const[x,y]=seatOfDesk(s.id);const a={s,i,x,y,here:false,mode:"gone",path:[],want:"gone",t:Math.random()*9,trip:15+Math.random()*40,wait:0,face:0,say:"",sayT:0,walk:0,mood:3};a.m=makePerson(s,i);a.m.root.visible=false;AG[s.id]=a});
+let first=true,loaded=false,hover=null;
+
+const aisleOf=y=>y<200?95:y<370?265:y<540?435:595;
+function route(a,tx,ty,dest){
+ const p=[],a1=a.mode==="seat"||a.mode==="wait"?aisleOf(a.y):aisleOf(a.y),a2=dest==="out"?595:(dest==="meet"?(ty<TABLE[1]?435:595):aisleOf(ty));
+ p.push([a.x,a1]);if(a1!==a2){p.push([CORX,a1]);p.push([CORX,a2])}p.push([tx,a2]);p.push([tx,ty]);
+ a.path=p;a.mode="walk";a.dest=dest}
+function meetSeat(a){const ms=STAFF.filter(s=>AG[s.id].want==="meet").map(s=>s.id);return MEET[Math.max(0,ms.indexOf(a.s.id))%MEET.length]}
+function homeOf(a){return a.want==="meet"?meetSeat(a):seatOfDesk(a.s.id)}
+function place(a){const[x,y]=homeOf(a);a.x=x;a.y=y;a.mode="seat"}
+
 function sync(){
- for(const s of STAFF){const a=AG[s.id],st=stOf(today(s.id));
-  a.st=st;const w=st==="none"||st==="off"?"gone":st==="meeting"?"meet":"desk";
-  const was=a.want;a.want=w;
-  const r=today(s.id);a.mood=r?(r.outAt&&r.moodEnd?r.moodEnd:r.mood||3):3;
-  if(first||RM){a.here=w!=="gone";if(a.here){const[sx,sy]=seatFor(a);a.x=sx;a.y=sy;a.mode="seat"}else a.mode="gone";continue}
+ for(const s of STAFF){const a=AG[s.id],st=stOf(today(s.id)),r=today(s.id);
+  a.st=st;a.mood=r&&r.inAt?(r.outAt&&r.moodEnd?r.moodEnd:r.mood||3):0;drawLabel(a);
+  const w=st==="none"||st==="off"?"gone":st==="meeting"?"meet":"desk",was=a.want;a.want=w;
+  if(first||RM){a.here=w!=="gone";a.here?place(a):a.mode="gone";continue}
   if(w===was)continue;
-  if(w==="gone"){if(a.here){route(a,DOOR[0],DOOR[1]);a.dest="out"}}
-  else{if(!a.here){a.here=true;a.x=DOOR[0];a.y=DOOR[1];}
-   const[sx,sy]=seatFor(a);route(a,sx,sy);a.dest="seat";
-   a.say=w==="meet"?"去开会":"早！";a.sayT=3}
- }
- if(!first)for(const s of STAFF){const a=AG[s.id];if(a.want==="meet"&&a.mode==="seat"){const[sx,sy]=seatFor(a);if(Math.hypot(sx-a.x,sy-a.y)>2){route(a,sx,sy);a.dest="seat"}}}
- if(loaded)first=false;
+  if(w==="gone"){if(a.here)route(a,DOOR[0],DOOR[1],"out")}
+  else{if(!a.here){a.here=true;a.x=DOOR[0];a.y=DOOR[1];a.mode="walk"}
+   const[hx,hy]=homeOf(a);route(a,hx,hy,w==="meet"?"meet":"seat");a.say=w==="meet"?"去开会":"早！";a.sayT=3}}
+ if(loaded)first=false;drawBoard();
+ // 屏幕和台灯
+ for(const s of STAFF){const a=AG[s.id],on=a.want==="desk",d=DK[s.id];d.scr.material.color.setHex(on?(a.st==="blocked"?0x7f1d1d:0x6fb7ff):0x222831);d.lamp.material.color.setHex(on?0xffd166:0x777777)}
 }
 
 function step(a,dt){
  a.t+=dt;if(a.sayT>0)a.sayT-=dt;
- if(a.mode==="walk"){
-  const p=a.path[0];if(!p){a.mode="seat";return}
-  const dx=p[0]-a.x,dy=p[1]-a.y,d=Math.hypot(dx,dy),v=95*dt;a.walk+=dt;
-  if(Math.abs(dx)>1)a.face=dx>0?1:-1;
-  if(d<=v){a.x=p[0];a.y=p[1];a.path.shift();
-   if(!a.path.length){
-    if(a.dest==="out"){a.here=false;a.mode="gone"}
-    else if(a.dest==="coffee"){a.mode="wait";a.wait=4+Math.random()*3;a.say="续杯";a.sayT=2.5}
-    else a.mode="seat"}}
-  else{a.x+=dx/d*v;a.y+=dy/d*v}
-  return}
- if(a.mode==="wait"){a.wait-=dt;if(a.wait<=0){const[sx,sy]=seatFor(a);route(a,sx,sy);a.dest="seat"}return}
- if(a.mode==="seat"&&a.want==="desk"&&a.st==="working"&&!RM){a.nextTrip-=dt;if(a.nextTrip<=0){a.nextTrip=60+Math.random()*90;route(a,COFFEE[0]-20-Math.random()*30,COFFEE[1]+18);a.dest="coffee"}}
+ if(a.mode==="walk"){const p=a.path[0];if(!p){a.mode="seat";return}
+  const dx=p[0]-a.x,dy=p[1]-a.y,d=Math.hypot(dx,dy),v=90*dt;a.walk+=dt;if(d>.5)a.face=Math.atan2(dx,dy);
+  if(d<=v){a.x=p[0];a.y=p[1];a.path.shift();if(!a.path.length){
+   if(a.dest==="out"){a.here=false;a.mode="gone"}
+   else if(a.dest==="coffee"){a.mode="wait";a.wait=4+Math.random()*3;a.say="续杯 ☕";a.sayT=2.5;a.face=Math.PI;a.hadCup=true}
+   else if(a.dest==="visit"){a.mode="wait";a.wait=6;a.face=-Math.PI/2;const h=AG[a.visit];a.say=["聊聊进度？","这个你看下","帮我评审一下","数据出来了"][a.i%4];a.sayT=3;if(h){setTimeout(()=>{h.say=["好啊","没问题","马上看","收到"][h.i%4];h.sayT=2.5},1200)}}
+   else{a.mode="seat";a.hadCup=a.hadCup&&a.dest==="seat"}}}
+  else{a.x+=dx/d*v;a.y+=dy/d*v}return}
+ if(a.mode==="wait"){a.wait-=dt;if(a.wait<=0){const[hx,hy]=homeOf(a);route(a,hx,hy,"seat")}return}
+ if(a.mode==="seat"&&a.want==="desk"&&(a.st==="working"||a.st==="focus")&&!RM){a.trip-=dt;if(a.trip<=0){a.trip=35+Math.random()*70;
+  if(Math.random()<.5){route(a,COFFEE[0]-40+Math.random()*30,COFFEE[1]+40,"coffee")}
+  else{const hs=STAFF.map(s=>AG[s.id]).filter(b=>b!==a&&b.mode==="seat"&&b.want==="desk");if(hs.length){const h=hs[Math.floor(Math.random()*hs.length)],[sx,sy]=seatOfDesk(h.s.id);a.visit=h.s.id;route(a,sx-55,sy,"visit")}}}}
 }
 
-/* 画图工具 */
-const rr=(x,y,w,h,r,f)=>{cx.beginPath();cx.roundRect(x,y,w,h,r);cx.fillStyle=f;cx.fill()};
-const circ=(x,y,r,f)=>{cx.beginPath();cx.arc(x,y,r,0,7);cx.fillStyle=f;cx.fill()};
-function txt(t,x,y,sz,c,w){cx.font=`${w||500} ${sz}px Geist,"Noto Sans SC",sans-serif`;cx.fillStyle=c;cx.textAlign="center";cx.textBaseline="middle";cx.fillText(t,x,y)}
-
-function room(now){
- // 地板
- cx.fillStyle="#cdb38f";cx.fillRect(0,0,W,H);
- cx.strokeStyle="rgba(90,60,30,.12)";cx.lineWidth=1;
- for(let y=60;y<H;y+=22){cx.beginPath();cx.moveTo(0,y);cx.lineTo(W,y);cx.stroke()}
- // 区域地毯
- [[255,100,690,150,"#3d4c5c","研发区"],[255,270,690,150,"#5c4433","预测市场与数据"],[255,440,520,150,"#3f5a48","增长与内容"],[18,270,205,320,"#4b4560","客服与采集"]].forEach(([x,y,w,h,c,l])=>{rr(x,y,w,h,14,c);cx.font='700 13px Geist,"Noto Sans SC",sans-serif';cx.fillStyle="rgba(255,255,255,.75)";cx.textAlign="left";cx.textBaseline="middle";cx.fillText(l,x+12,y+h-14)});
- // 墙与窗
- cx.fillStyle="#efe7dc";cx.fillRect(0,0,W,62);cx.fillStyle="#cfc3b2";cx.fillRect(0,58,W,6);
- const h=new Date().getHours()+new Date().getMinutes()/60,day=h>6.5&&h<18.5;
- const sky=day?(h<9||h>17?"#f6b98a":"#8fc7ef"):"#1d2a44";
- for(const wx of [300,470,640]){rr(wx,10,130,40,4,"#8a7a66");rr(wx+5,14,120,32,2,sky);if(!day){circ(wx+30,24,1.5,"#fff");circ(wx+90,34,1.2,"#fff")}else{circ(wx+100,26,6,"rgba(255,255,255,.7)");circ(wx+110,28,8,"rgba(255,255,255,.7)")}cx.fillStyle="#8a7a66";cx.fillRect(wx+63,14,4,32)}
- // 时钟
- circ(840,31,22,"#fff");cx.strokeStyle="#333";cx.lineWidth=3;cx.beginPath();cx.arc(840,31,22,0,7);cx.stroke();
- const d=new Date(),mA=d.getMinutes()/60*Math.PI*2-Math.PI/2,hA=(d.getHours()%12+d.getMinutes()/60)/12*Math.PI*2-Math.PI/2;
- cx.lineWidth=3;cx.beginPath();cx.moveTo(840,31);cx.lineTo(840+Math.cos(hA)*11,31+Math.sin(hA)*11);cx.stroke();
- cx.lineWidth=2;cx.beginPath();cx.moveTo(840,31);cx.lineTo(840+Math.cos(mA)*17,31+Math.sin(mA)*17);cx.stroke();
- // 白板
- rr(30,8,200,44,4,"#fafafa");cx.strokeStyle="#9aa";cx.lineWidth=2;cx.strokeRect(30,8,200,44);
- const n=STAFF.filter(s=>today(s.id)?.inAt).length;txt("今日到岗 "+n+"/17",130,22,14,"#c2410c",700);txt(TODAY,130,40,12,"#456",500);
- // 负责人办公室玻璃墙
- cx.fillStyle="rgba(180,220,240,.25)";cx.fillRect(18,72,205,170);cx.strokeStyle="rgba(120,160,180,.8)";cx.lineWidth=3;cx.strokeRect(18,72,205,170);txt("负责人办公室",120,86,12,"#2d4a5a",700);
- // 咖啡机
- rr(930,70,46,52,6,"#333");rr(938,78,30,16,3,"#555");circ(953,108,5,"#c2410c");txt("咖啡",953,134,12,"#4a3a2a",700);
- // 门
- rr(197,640,70,20,3,"#6b4a2b");txt("入口",232,650,12,"#fff",700);
- // 植物
- for(const[px,py] of [[985,250],[985,420],[20,650],[780,640]])plant(px,py);
- // 会议桌
- cx.fillStyle="rgba(0,0,0,.15)";cx.beginPath();cx.ellipse(TABLE[0],TABLE[1]+8,64,36,0,0,7);cx.fill();
-}
-function plant(x,y){rr(x-10,y-4,20,18,4,"#b4572e");circ(x,y-12,12,"#3f7d3a");circ(x-8,y-18,8,"#4f9a47");circ(x+8,y-20,9,"#4f9a47")}
-function table(){cx.fillStyle="#8a5a35";cx.beginPath();cx.ellipse(TABLE[0],TABLE[1],60,32,0,0,7);cx.fill();cx.fillStyle="#a06c42";cx.beginPath();cx.ellipse(TABLE[0],TABLE[1]-4,58,29,0,0,7);cx.fill();txt("会议桌",TABLE[0],TABLE[1]-4,12,"#fff",700)}
-
-function deskBack(x,y,on,id){
- // 椅背
- rr(x-20,y-50,40,44,10,on?"#2f3338":"#3a3e44");
-}
-function deskFront(x,y,a,s){
- const on=a&&a.here&&a.mode==="seat"&&a.want==="desk";
- rr(x-55,y-2,110,16,4,"#e9dcc6");rr(x-55,y+12,110,26,3,"#b89a74");
- // 笔记本（从背面看）
- if(on){rr(x-20,y-14,40,16,3,"#cfd3d8");circ(x,y-6,3,"#fff")}else rr(x-20,y-1,40,4,2,"#aab")
- // 台灯 / 杯子
- cx.fillStyle="#555";cx.fillRect(x+38,y-18,3,18);rr(x+30,y-24,18,8,4,on?"#ffd166":"#777");
- if(on){cx.fillStyle="rgba(255,209,102,.18)";cx.beginPath();cx.moveTo(x+32,y-16);cx.lineTo(x+20,y);cx.lineTo(x+58,y);cx.lineTo(x+46,y-16);cx.fill()}
- rr(x-46,y-10,10,10,2,"#fff");
- if(on&&!RM&&Math.sin(a.t*1.3+s.id.length)>.2){cx.strokeStyle="rgba(255,255,255,.6)";cx.lineWidth=1.5;cx.beginPath();cx.moveTo(x-41,y-12);cx.quadraticCurveTo(x-45,y-18,x-41,y-24);cx.stroke()}
- // 名牌
- const L=lvOf(xpOf(s.id)),label=s.name;circ(x-42,y-40,11,"#111");txt(L.lv,x-42,y-40,12,"#ffd166",700);cx.font=`700 13px Geist,"Noto Sans SC",sans-serif`;
- const w=cx.measureText(label).width+16;rr(x-w/2,y+16,w,20,10,s.color);txt(label,x,y+26.5,13,"#fff",700);
-}
-
-function person(a,sit){
- const s=a.s,x=a.x,y=a.y,t=a.t,i=a.i;
- const skin=SKIN[i%SKIN.length],hair=HAIR[(i*3)%HAIR.length];
- const typing=sit&&a.want==="desk"&&a.st!=="blocked";
- const bob=RM?0:sit?(typing?Math.sin(t*(a.st==="focus"?14:9))*1.2:Math.sin(t*1.5)*.8):Math.abs(Math.sin(a.walk*10))*-3;
- const by=sit?y-30:y-50;
- // 影子
- if(!sit){cx.fillStyle="rgba(0,0,0,.18)";cx.beginPath();cx.ellipse(x,y+2,16,5,0,0,7);cx.fill();
-  const sw=RM?0:Math.sin(a.walk*10)*6;rr(x-9+sw*.3,by+30,7,22-Math.max(0,sw),3,"#2d3340");rr(x+2-sw*.3,by+30,7,22-Math.max(0,-sw),3,"#2d3340")}
- // 身体
- rr(x-16,by+bob,32,34,11,s.color);
- // 手臂
- const arm=typing&&!RM?Math.sin(t*16)*2:0;
- rr(x-21,by+6+bob+arm,8,20,4,s.color);rr(x+13,by+6+bob-arm,8,20,4,s.color);
- // 头
- const hy=by-14+bob;
- circ(x,hy,14,skin);
- const hs=i%5;cx.fillStyle=hair;cx.beginPath();
- if(hs===0){cx.arc(x,hy-2,14.5,Math.PI,0);cx.fill()}
- else if(hs===1){cx.arc(x,hy-2,15,Math.PI,0);cx.fill();rr(x-15,hy-3,6,20,3,hair);rr(x+9,hy-3,6,20,3,hair)}
- else if(hs===2){cx.arc(x,hy-3,14.5,Math.PI,0);cx.fill();circ(x,hy-18,7,hair)}
- else if(hs===3){cx.arc(x,hy-4,14,Math.PI*1.05,-Math.PI*.05);cx.fill()}
- else{cx.arc(x,hy-2,14.5,Math.PI,0);cx.fill();cx.beginPath();cx.moveTo(x-14,hy-4);cx.lineTo(x+6,hy-14);cx.lineTo(x+14,hy-4);cx.fill()}
- // 屏幕光
- if(typing){cx.fillStyle="rgba(140,200,255,.13)";cx.beginPath();cx.arc(x,hy,14,0,7);cx.fill()}
- // 眼睛（会眨）
- const blink=!RM&&(t%4.3)<.12;const ex=sit?0:a.face*2;
- if(blink){cx.fillStyle="#222";cx.fillRect(x-6+ex,hy+1,4,1.5);cx.fillRect(x+2+ex,hy+1,4,1.5)}else{circ(x-4+ex,hy+1,1.9,"#222");circ(x+4+ex,hy+1,1.9,"#222")}
- if(GLASS.has(s.id)){cx.strokeStyle="#222";cx.lineWidth=1.3;cx.beginPath();cx.arc(x-4+ex,hy+1,3.8,0,7);cx.stroke();cx.beginPath();cx.arc(x+4+ex,hy+1,3.8,0,7);cx.stroke()}
- // 嘴（随心情）
- const m=a.mood||3;cx.strokeStyle="#7a3b2e";cx.lineWidth=1.6;cx.beginPath();
- if(m>=4)cx.arc(x+ex,hy+5,3.5,.15*Math.PI,.85*Math.PI);else if(m<=2)cx.arc(x+ex,hy+10,3.5,1.2*Math.PI,1.8*Math.PI);else{cx.moveTo(x-3+ex,hy+7);cx.lineTo(x+3+ex,hy+7)}cx.stroke();
- if(m>=5){circ(x-8,hy+5,2.2,"rgba(255,120,120,.45)");circ(x+8,hy+5,2.2,"rgba(255,120,120,.45)")}
- // 耳机（专注）
- if(a.st==="focus"||s.id==="web-scraper"&&sit){cx.strokeStyle="#222";cx.lineWidth=3;cx.beginPath();cx.arc(x,hy,16,Math.PI*1.05,-Math.PI*.05);cx.stroke();rr(x-19,hy-4,6,11,3,"#ff4f00");rr(x+13,hy-4,6,11,3,"#ff4f00")}
- // 端着咖啡回来
- if(!sit&&a.dest==="seat"&&a.hadCoffee){rr(x+14,by+16,8,9,2,"#fff")}
+function pose(a){
+ const m=a.m,[x,z]=w3(a.x,a.y),t=a.t;m.root.visible=a.here;if(!a.here)return;
+ m.root.position.set(x,0,z);
+ const seated=a.mode==="seat",atDesk=seated&&a.want==="desk",typing=atDesk&&a.st!=="blocked";
+ let rot=a.face;if(atDesk)rot=0;else if(seated&&a.want==="meet"){const[tx,tz]=w3(...TABLE);rot=Math.atan2(tx-x,tz-z)}
+ m.root.rotation.y+=(((rot-m.root.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI)*.2;
+ if(seated){m.body.position.y=-.32;m.legs.forEach(l=>l.rotation.x=-1.45);
+  const k=RM?0:typing?Math.sin(t*(a.st==="focus"?18:12)):0;m.arms[0].rotation.x=-1.15+k*.12;m.arms[1].rotation.x=-1.15-k*.12;
+  m.head.rotation.x=typing?.18+(RM?0:Math.sin(t*1.7)*.04):0;m.head.rotation.y=RM?0:Math.sin(t*.4+a.i)*.25*(typing?.3:1)}
+ else{m.body.position.y=a.mode==="walk"?Math.abs(Math.sin(a.walk*9))*.05:0;const sw=a.mode==="walk"&&!RM?Math.sin(a.walk*9)*.6:0;
+  m.legs[0].rotation.x=sw;m.legs[1].rotation.x=-sw;m.arms[0].rotation.x=-sw*.8;m.arms[1].rotation.x=a.hadCup?-.9:sw*.8;m.head.rotation.x=0;m.head.rotation.y=0}
+ m.phones.visible=a.st==="focus"||(s=>s==="web-scraper")(a.s.id)&&seated;
+ m.cup.visible=!!a.hadCup&&!seated;
+ const md=a.mood||3;m.mouth.rotation.z=md>=4?Math.PI:0;m.mouth.position.y=md>=4?-.08:-.13;m.mouth.scale.set(1,md===3?.2:1,1);
  // 气泡
- bubble(a,x,hy-26);
- a.hit=[x-22,hy-20,44,(sit?56:80)];
-}
-function bubble(a,x,y){
- if(a.st==="blocked"){const p=RM?0:Math.sin(a.t*4)*2;rr(x-11,y-22+p,22,22,11,"#dc2626");txt("!",x,y-11+p,16,"#fff",700);return}
- if(a.sayT>0&&a.say){cx.font=`500 13px Geist,"Noto Sans SC",sans-serif`;const w=Math.min(cx.measureText(a.say).width+18,190);rr(x-w/2,y-26,w,24,10,"#fff");cx.fillStyle="#fff";cx.beginPath();cx.moveTo(x-5,y-3);cx.lineTo(x,y+4);cx.lineTo(x+5,y-3);cx.fill();txt(a.say,x,y-14,13,"#222",500);return}
- if(a===hover){const m=a.mood||3;rr(x-13,y-24,26,22,8,"#fff");circ(x,y-13,7,m>=4?"#facc15":m<=2?"#93c5fd":"#d1d5db");circ(x-2.5,y-14,1.1,"#222");circ(x+2.5,y-14,1.1,"#222")}
+ if(a.st==="blocked"&&a.here){if(a.bubKey!=="!")drawBubble(a,"",true);m.bub.position.y=3.2+(RM?0:Math.sin(t*4)*.08)}
+ else if(a.sayT>0&&a.say){if(a.bubKey!==a.say)drawBubble(a,a.say)}
+ else if(a===hover&&a.st!=="none"){const r=today(a.s.id),tx=r?((r.outAt?r.moodEndText:r.moodText)||"").slice(0,14):"";if(tx&&a.bubKey!==tx)drawBubble(a,tx);else if(!tx)m.bub.visible=false}
+ else{m.bub.visible=false;a.bubKey=null}
+ m.lab.position.y=seated?2.25:2.55;m.bub.position.y=seated?2.9:3.2;
 }
 
 let chat=4;
-function chatter(dt){
- chat-=dt;if(chat>0||RM)return;chat=5+Math.random()*5;
+function chatter(dt){chat-=dt;if(chat>0||RM)return;chat=4+Math.random()*5;
  const c=STAFF.map(s=>AG[s.id]).filter(a=>a.here&&a.mode==="seat"&&a.sayT<=0&&a.st!=="blocked");if(!c.length)return;
  const a=c[Math.floor(Math.random()*c.length)],r=today(a.s.id);if(!r)return;
- const pool=[r.outAt?r.moodEndText:r.moodText,r.plan?.split(/[，。；,;]/)[0]].filter(Boolean);
- let t=pool[Math.floor(Math.random()*pool.length)]||"";if(t.length>14)t=t.slice(0,13)+"…";a.say=t;a.sayT=4;
-}
+ const pool=[r.outAt?r.moodEndText:r.moodText,r.plan?.split(/[，。；,;]/)[0]].filter(Boolean);let t=pool[Math.floor(Math.random()*pool.length)]||"";if(t.length>14)t=t.slice(0,13)+"…";a.say=t;a.sayT=4}
 
-function draw(dt){
- cx.setTransform(scale,0,0,scale,0,0);
- room();
- for(const s of STAFF){const a=AG[s.id];step(a,dt)}
- chatter(dt);
- const seated=new Set(),walkers=[];
- for(const s of STAFF){const a=AG[s.id];if(!a.here)continue;if(a.mode==="seat"&&a.want==="desk")seated.add(s.id);else walkers.push(a)}
- // 三排工位，从后往前画
- const rows=[...new Set(Object.values(SEAT).map(p=>p[1]))].sort((p,q)=>p-q);
- const meetSeat=walkers.filter(a=>a.mode==="seat"&&a.want==="meet");
- for(const ry of rows){
-  for(const s of STAFF){const[x,y]=SEAT[s.id];if(y!==ry)continue;const a=AG[s.id];deskBack(x,y,seated.has(s.id));if(seated.has(s.id))person(a,true);deskFront(x,y,a,s)}
-  if(ry===510){meetSeat.filter(a=>a.y<TABLE[1]).forEach(a=>person(a,true));table();meetSeat.filter(a=>a.y>=TABLE[1]).forEach(a=>person(a,true))}
- }
- walkers.filter(a=>a.mode!=="seat"||a.want!=="meet").sort((p,q)=>p.y-q.y).forEach(a=>person(a,false));
- // 夜间
- const h=new Date().getHours();if(h>=20||h<6){cx.fillStyle="rgba(10,20,50,.25)";cx.fillRect(0,0,W,H)}
-}
+function lightByHour(){const h=new Date().getHours(),night=h>=20||h<6;hemi.intensity=night?.45:.85;sun.intensity=night?.25:.75;scene.background=new T.Color(night?0x1b1e26:0xd9d4cc)}
+lightByHour();drawClock();setInterval(()=>{drawClock();lightByHour()},30000);
 
-function size(){const w=cv.clientWidth,dpr=Math.min(2,devicePixelRatio||1);scale=w/W*dpr;cv.width=Math.round(w*dpr);cv.height=Math.round(w*H/W*dpr)}
+function size(){const w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
 new ResizeObserver(size).observe(cv);size();
 let last=performance.now();
-function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;for(const s of STAFF){const a=AG[s.id];if(a.mode==="walk"&&a.dest==="seat"&&a.path.length&&a.prev==="coffee")a.hadCoffee=true}
- for(const s of STAFF){const a=AG[s.id];if(a.mode==="wait")a.prev="coffee";else if(a.mode==="seat"){a.prev=null;a.hadCoffee=false}}
- draw(dt);requestAnimationFrame(loop)}
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;
+ for(const s of STAFF){const a=AG[s.id];step(a,dt);pose(a)}chatter(dt);ctl.update();R.render(scene,cam);requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 
-function pick(e){const r=cv.getBoundingClientRect(),k=W/r.width,x=(e.clientX-r.left)*k,y=(e.clientY-r.top)*k;
- for(const s of STAFF){const a=AG[s.id];if(a.here&&a.hit){const[hx,hy,hw,hh]=a.hit;if(x>=hx&&x<=hx+hw&&y>=hy&&y<=hy+hh)return a}}
- for(const s of STAFF){const[sx,sy]=SEAT[s.id];if(Math.abs(x-sx)<55&&y>sy-55&&y<sy+38)return AG[s.id]}return null}
-const tip=document.getElementById("tip");
-cv.addEventListener("pointermove",e=>{const a=pick(e);hover=a&&a.here?a:null;cv.style.cursor=a?"pointer":"default";
- if(a){const st=stOf(today(a.s.id));tip.textContent=a.s.name+" · "+ST[st][0]+(today(a.s.id)?.moodText&&st!=="none"?" · "+(today(a.s.id).outAt?today(a.s.id).moodEndText:today(a.s.id).moodText):"");tip.style.display="block";tip.style.left=Math.min(e.clientX+14,innerWidth-270)+"px";tip.style.top=e.clientY+14+"px"}else tip.style.display="none"});
+// 点击 / 悬停
+const ray=new T.Raycaster(),ptr=new T.Vector2();
+function pick(e){const r=cv.getBoundingClientRect();ptr.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ptr,cam);
+ const objs=[];for(const s of STAFF){const a=AG[s.id];if(a.here)objs.push(a.m.root);objs.push(DK[s.id].g)}
+ const hit=ray.intersectObjects(objs,true).find(h=>h.object.userData.id||h.object.parent?.userData?.id);
+ if(hit){const id=hit.object.userData.id;if(id)return AG[id]}
+ for(const h of ray.intersectObjects(STAFF.map(s=>DK[s.id].g),true)){let o=h.object;while(o&&!o.userData.desk)o=o.parent;if(o)return AG[o.userData.desk]}return null}
+STAFF.forEach(s=>DK[s.id].g.userData.desk=s.id);
+const tip=document.getElementById("tip");let down=null;
+cv.addEventListener("pointerdown",e=>{down=[e.clientX,e.clientY]});
+cv.addEventListener("pointermove",e=>{if(e.buttons){tip.style.display="none";return}const a=pick(e);hover=a&&a.here?a:null;cv.style.cursor=a?"pointer":"grab";
+ if(a){const st=stOf(today(a.s.id));tip.textContent=a.s.name+" · "+ST[st][0];tip.style.display="block";tip.style.left=Math.min(e.clientX+14,innerWidth-270)+"px";tip.style.top=e.clientY+14+"px"}else tip.style.display="none"});
 cv.addEventListener("pointerleave",()=>{hover=null;tip.style.display="none"});
-cv.addEventListener("click",e=>{const a=pick(e);if(a){tip.style.display="none";detail(a.s.id)}});
-window.OFFICE={sync};sync();
+cv.addEventListener("pointerup",e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;const a=pick(e);if(a){tip.style.display="none";detail(a.s.id)}});
+document.getElementById("vReset").onclick=()=>{cam.position.set(0,21,17);ctl.target.set(0,0,.6)};
+document.getElementById("vTop").onclick=()=>{cam.position.set(0,30,.5);ctl.target.set(0,0,0)};
+
+window.OFFICE={sync,setLoaded(){loaded=true}};sync();
+document.fonts&&document.fonts.ready.then(()=>sync());
+}
 document.getElementById("dClose").onclick=()=>document.getElementById("dlg").close();
 document.getElementById("dlg").addEventListener("close",()=>{openId=null});
 document.getElementById("bIn").onclick=checkIn;
@@ -459,7 +467,7 @@ const timer=setTimeout(()=>msg("云端记录加载较慢，可以先浏览员工
   if(!db){clearTimeout(timer);msg("登录后才能保存考勤记录。");render();return}
   const since=new Date();since.setDate(since.getDate()-60);
   db.collection("att").where("date",">=",ymd(since)).onSnapshot(snap=>{
-   clearTimeout(timer);loaded=true;att={};for(const d of snap.docs){const v=d.data();att[v.date+"_"+v.id]=v}
+   clearTimeout(timer);window.OFFICE&&OFFICE.setLoaded();att={};for(const d of snap.docs){const v=d.data();att[v.date+"_"+v.id]=v}
    const n=STAFF.filter(s=>today(s.id)?.inAt).length;
    if(!busy)msg(!sample?"":n===0?"今天还没有人打卡，点「全员上班打卡」开始新的一天。":n<17?"还有 "+(17-n)+" 位员工没到岗。":"");
    render()},e=>{clearTimeout(timer);msg("读取考勤失败："+(e.message||e))});
