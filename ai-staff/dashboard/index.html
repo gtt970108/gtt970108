@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI 员工总部</title>
-<meta name="claude:search" content="两间 AI 员工 3D 办公室：预测市场总部和 rstart 办公室，明亮整洁的俯视视角。带工号、姓名和职位的 Q 版员工 24 小时在岗，会在工位打字、倒咖啡、串门、在沙发休息、开会，每隔几小时自动更新工作状态和工作日志。右侧员工名单可上下滑动，点人物查看角色卡、全部技能和今日日志，给员工布置任务。类似模拟人生式的虚拟办公室。">
+<meta name="claude:search" content="两间 AI 员工 3D 办公室：预测市场总部和 rstart 办公室，明亮整洁的俯视视角。带工号、姓名和职位的 Q 版员工 每天 10:00–19:00 上班，会在工位打字、倒咖啡、串门、在沙发休息、开会，每隔几小时自动更新工作状态和工作日志。右侧员工名单可上下滑动，点人物查看角色卡、全部技能和今日日志，给员工布置任务。类似模拟人生式的虚拟办公室。">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--bg:#eef0f3;--card:#fff;--ink:#141a24;--mute:#667085;--line:#e3e6ec;--acc:#2563eb;--gold:#e0a400;--ok:#16a34a;--warn:#d97706;--bad:#dc2626}
@@ -33,7 +33,7 @@ button:disabled{opacity:.5;cursor:default}
   <button data-v="rs" aria-pressed="false">rstart 办公室<small id="trs">18 人</small></button>
   <button data-v="all" aria-pressed="false">两边一起看<small id="tall">43 人</small></button>
  </div>
- <div class="acts"><span class="auto"><i></i>24 小时在岗 · 每 3 小时自动汇报</span><button class="pri" id="bRun">立即更新状态</button></div>
+ <div class="acts"><span class="auto"><i></i>上班 10:00–19:00 · 每 3 小时汇报</span><button class="pri" id="bRun">立即更新状态</button></div>
 </header>
 
 <style>
@@ -205,7 +205,8 @@ const STAFF=[];
 OFF.forEach(o=>o.people.forEach(([id,slug,name,f,title],k)=>{const r=ROLE[slug];const[full,short]=name.split("|");STAFF.push({id,slug,o,no:o.pre+"-"+String(k+1).padStart(3,"0"),name:full,short:short||full,f,role:title||r[0],color:r[1],skills:r[2],tools:r[3],duty:r[4],i:STAFF.length})}));
 const BY=Object.fromEntries(STAFF.map(s=>[s.id,s]));
 
-const ST={working:["工作中","#16a34a"],focus:["专注中","#16a34a"],meeting:["开会中","#d97706"],break:["休息中","#0891b2"],blocked:["受阻，需要你","#dc2626"],none:["还没到岗","#98a2b3"]};
+const ST={working:["工作中","#16a34a"],focus:["专注中","#16a34a"],meeting:["开会中","#d97706"],break:["休息中","#0891b2"],blocked:["受阻，需要你","#dc2626"],off:["已下班","#98a2b3"],none:["还没到岗","#98a2b3"]};
+const WORK=[10,19];const workNow=()=>{const h=new Date().getHours();return h>=WORK[0]&&h<WORK[1]};
 const MOOD=["","很低落","有点累","平稳","不错","状态极佳"];
 const pad=n=>String(n).padStart(2,"0");
 const ymd=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
@@ -217,7 +218,7 @@ const setDate=()=>{const d=new Date();TODAY=ymd(d);document.getElementById("toda
 
 let reports=[],att={},tasks={},db=null,sample=null,busy=false,openId=null,portraits={},VIEW="pm";
 const today=id=>att[TODAY+"_"+id];
-const stOf=a=>!a||!a.inAt?"none":ST[a.status]&&a.status!=="none"?a.status:"working";
+const stOf=a=>!a||!a.inAt?"none":(a.outAt||!workNow())?"off":ST[a.status]&&!["none","off"].includes(a.status)?a.status:"working";
 const moodOf=a=>a&&a.inAt?a.mood||3:0;
 let toastT;const msg=(t,keep)=>{const m=document.getElementById("toast");m.textContent=t||"";m.classList.toggle("on",!!t);clearTimeout(toastT);if(t&&!keep)toastT=setTimeout(()=>m.classList.remove("on"),6000)};
 
@@ -258,7 +259,7 @@ function detail(id,keep){
  const ups=(a?.updates||[]).slice().reverse();const draft=keep?document.getElementById("tk")?.value:null;
  document.getElementById("dBody").innerHTML=`
  <section><h3>现在 · <span style="color:${ST[st][1]}">${ST[st][0]}</span>${m?` · <span style="color:var(--gold)">${"★".repeat(m)}${"☆".repeat(5-m)}</span> ${MOOD[m]}`:""}</h3>
- ${(()=>{const k=askOf(s);return k?`<div class="box" style="background:#fff4d6;margin-bottom:8px"><span class="k ${k.kind}">${KIND[k.kind]}</span> ${esc(k.text)}</div>`:""})()}${a?.inAt?`<div class="box">${a.now?`<b>正在做：</b>${esc(a.now)}<br>`:""}${a.moodText?esc(a.moodText)+"<br>":""}${a.plan?`<b>今日计划：</b>${esc(a.plan)}`:""}</div>`:`<div class="box">今天还没开始工作，下一轮汇报时会到岗。</div>`}</section>
+ ${(()=>{const k=askOf(s);return k?`<div class="box" style="background:#fff4d6;margin-bottom:8px"><span class="k ${k.kind}">${KIND[k.kind]}</span> ${esc(k.text)}</div>`:""})()}${a?.inAt?`<div class="box">${a.now?`<b>正在做：</b>${esc(a.now)}<br>`:""}${a.moodText?esc(a.moodText)+"<br>":""}${a.plan?`<b>今日计划：</b>${esc(a.plan)}`:""}</div>`:`<div class="box">今天还没开始工作，10:00 上班。</div>`}</section>
  ${ups.length?`<section><h3>今日工作日志</h3><div class="tl">${ups.map(u=>`<div><small>${hm(u.t)}</small>${esc(u.text)}</div>`).join("")}</div></section>`:""}
  ${a?.summary?`<section><h3>今日日报 · 完成度 <b>${esc(a.progress)}%</b></h3><div class="box">${esc(a.summary)}</div></section>`:""}
  <section><h3>掌握技能 <b>${s.skills.length}</b> 项</h3><div class="sks">${s.skills.map(([k,v])=>`<div class="sk"><span class="g ${rank(v)}">${rank(v)}</span><span>${k}</span><small>${v}</small><div class="bar"><i style="width:${v}%"></i></div></div>`).join("")}</div></section>
@@ -276,15 +277,15 @@ async function saveTask(){const t=document.getElementById("tk").value.trim(),m=d
 
 /* ---------- 一轮工作汇报 ---------- */
 async function runRound(auto){
- if(busy||!sample)return;busy=true;render();msg(auto?"员工们正在自动汇报……":"正在更新全员状态……",true);
+ if(busy||!sample)return;if(!workNow()){msg("现在是下班时间，员工每天 10:00–19:00 上班。");return}busy=true;render();msg(auto?"员工们正在自动汇报……":"正在更新全员状态……",true);
  try{const d=new Date(),h=d.getHours(),now=pad(h)+":"+pad(d.getMinutes());let n=0;const rep2={date:TODAY,time:now,at:Date.now()};
   for(const o of OFF){const list=STAFF.filter(s=>s.o===o);
    const roster=list.map(s=>{const a=today(s.id);return{id:s.id,工号:s.no,姓名:s.name,职位:s.role,职责:s.duty,技能:s.skills.map(k=>k[0]).join("、"),老板任务:tasks[s.id]?.text||"无",上次状态:a?ST[stOf(a)][0]:"今天还没开始",上次在做:a?.now||"",今日计划:a?.plan||"",上次待老板处理:a?.ask?.text||""}});
-   const prompt=`你在模拟"${o.name}"里的 AI 员工团队，他们 24 小时在岗、按岗位轮流推进工作。现在是 ${TODAY} 星期${WK()} ${now}（马来西亚时间）。
+   const prompt=`你在模拟"${o.name}"里的 AI 员工团队，他们每天 10:00–19:00 上班、按岗位推进工作。现在是 ${TODAY} 星期${WK()} ${now}（马来西亚时间）。
 为每位员工生成这一轮（过去约 3 小时）的工作汇报，符合岗位、老板任务和上次在做的事，具体可信、第一人称、彼此不雷同。
-status 只能是 working、focus、meeting、break、blocked 之一：meeting 2–5 人；break 最多 2 人；blocked 最多 1 人。凌晨 0–7 点以 focus 和值班类工作为主。mood 1–5，大多数 3–5。
+status 只能是 working、focus、meeting、break、blocked 之一：meeting 2–5 人；break 最多 2 人；blocked 最多 1 人。mood 1–5，大多数 3–5。
 ask 是需要老板处理的事：blocked 的人必须有 {"kind":"blocked","text":"卡在哪里、需要老板做什么（≤40字）"}；另外 0–3 人可以有 {"kind":"approve","text":"需要老板审批或拍板的事（≤40字）"}；其余人 ask 为 null。上次已有、还没解决的 ask 可以延续。
-只返回 JSON 对象：{"summary":"给老板的本轮总结：整体进展、风险、需要老板做的事（≤90字）","people":[{"id":"","status":"working","mood":4,"moodText":"一句话心情（≤25字）","now":"正在做的事（≤18字）","update":"这一轮完成了什么（≤60字）","ask":null${h>=21?',"summary":"今日日报（≤80字）","progress":80':""}${roster.some(r=>!r.今日计划)?',"plan":"今日计划（≤50字，只给今日计划为空的人）"':""}}]}
+只返回 JSON 对象：{"summary":"给老板的本轮总结：整体进展、风险、需要老板做的事（≤90字）","people":[{"id":"","status":"working","mood":4,"moodText":"一句话心情（≤25字）","now":"正在做的事（≤18字）","update":"这一轮完成了什么（≤60字）","ask":null${h>=17?',"summary":"今日日报（≤80字）","progress":80':""}${roster.some(r=>!r.今日计划)?',"plan":"今日计划（≤50字，只给今日计划为空的人）"':""}}]}
 员工：${JSON.stringify(roster)}`;
    const out=await sample.json(prompt,{modelTier:"default"});const arr=Array.isArray(out)?out:(out.people||out.items||[]);rep2[o.key]={summary:String(out.summary||"").slice(0,200),items:[]};
    for(const r of arr){const s=BY[r.id];if(!s||s.o!==o)continue;const a=today(s.id)||{};const t=Date.now();
@@ -463,10 +464,10 @@ const destOf=w=>w==="meet"?"meet":w==="sofa"?"sofa":"seat";
 
 function sync(){setDate();
  for(const s of STAFF){const a=AG[s.id],r=today(s.id),st=stOf(r);a.st=st;a.mood=moodOf(r);a.ask=askOf(s)?.kind;plate(a);
-  const w=st==="none"?"gone":st==="meeting"?"meet":st==="break"?"sofa":"desk",was=a.want;a.want=w;if(w!=="sofa"&&!a.temp)a.sofa=null;
+  const w=st==="none"||st==="off"?"gone":st==="meeting"?"meet":st==="break"?"sofa":"desk",was=a.want;a.want=w;if(w!=="sofa"&&!a.temp)a.sofa=null;
   if(first||RM){a.here=w!=="gone";if(a.here){const[x,y]=homeOf(a);a.x=x;a.y=y;a.mode=w==="sofa"?"rest":"seat"}else a.mode="gone";continue}
   if(w===was)continue;
-  if(w==="gone"){if(a.here)route(a,...a.o.door,"out")}
+  if(w==="gone"){if(a.here){route(a,...a.o.door,"out");a.say="下班啦";a.sayT=3}}
   else{const arrive=!a.here;if(arrive){a.here=true;[a.x,a.y]=a.o.door;a.mode="walk"}a.temp=false;if(w!=="sofa")a.sofa=null;const[hx,hy]=homeOf(a);route(a,hx,hy,destOf(w));a.arrive=arrive;a.say=arrive?"早上好！":w==="meet"?"去开会":w==="sofa"?"休息一下":"回工位";a.sayT=3}}
  if(!first)for(const s of STAFF){const a=AG[s.id];if(a.want==="meet"&&a.mode==="seat"){const[hx,hy]=homeOf(a);if(Math.hypot(hx-a.x,hy-a.y)>2)route(a,hx,hy,"meet")}}
  if(loaded)first=false;OFF.forEach(drawScreen);
@@ -559,7 +560,7 @@ cv.addEventListener("pointerup",e=>{if(!down||Math.hypot(e.clientX-down[0],e.cli
 window.OFFICE={sync,focus,unfocus,view,setLoaded(){loaded=true}};sync();
 document.fonts&&document.fonts.ready.then(()=>OFF.forEach(drawScreen));
 }
-render();
+render();setInterval(render,60000);
 
 /* ---------- 云端数据 ---------- */
 msg("正在连接云端记录……",true);
@@ -568,8 +569,8 @@ const timer=setTimeout(()=>msg("云端记录加载较慢，可以先逛逛办公
  if(!db){clearTimeout(timer);msg("登录后才能保存记录。");render();return}
  const since=new Date();since.setDate(since.getDate()-30);let firstSnap=true;
  db.collection("att").where("date",">=",ymd(since)).onSnapshot(snap=>{clearTimeout(timer);window.OFFICE&&OFFICE.setLoaded();att={};for(const d of snap.docs){const v=d.data();if(BY[v.id])att[v.date+"_"+v.id]=v}
-  const n=STAFF.filter(s=>today(s.id)?.inAt).length;if(!busy)msg(n===0?"今天还没有汇报，点「立即更新状态」让大家开工，之后每 3 小时自动汇报。":"");render();
-  if(firstSnap){firstSnap=false;let ok=false;try{ok=localStorage.getItem("aiRound")==="1"}catch(e){}const lastAt=Math.max(0,...STAFF.map(s=>today(s.id)?.lastAt||0));if(ok&&sample&&Date.now()-lastAt>3*3600e3)setTimeout(()=>runRound(true),1500)}
+  const n=STAFF.filter(s=>today(s.id)?.inAt).length;if(!busy)msg(n===0?"今天还没有汇报。员工 10:00 上班，之后每 3 小时自动汇报一次。":"");render();
+  if(firstSnap){firstSnap=false;let ok=false;try{ok=localStorage.getItem("aiRound")==="1"}catch(e){}const lastAt=Math.max(0,...STAFF.map(s=>today(s.id)?.lastAt||0));if(ok&&sample&&workNow()&&Date.now()-lastAt>3*3600e3)setTimeout(()=>runRound(true),1500)}
  },e=>{clearTimeout(timer);msg("读取记录失败："+(e.message||e))});
  db.collection("reports").orderBy("at","desc").limit(16).onSnapshot(snap=>{reports=snap.docs.map(d=>d.data());render()},()=>{});
  db.collection("tasks").onSnapshot(snap=>{tasks={};for(const d of snap.docs){const v=d.data();tasks[v.id]=v}});
