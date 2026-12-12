@@ -1,8 +1,8 @@
 # AI 员工团队（ai-staff）
 
-一套通用的 AI 员工技能（25 个岗位）：每个员工是一个独立的 Skill（`skills/<岗位>/SKILL.md`），写明职责、工作流程、交付格式、红线和常用工具。内容不绑定任何具体网站或项目，可用于任何新业务（包括预测市场网站）。
+一套通用的 AI 员工技能（30 个岗位），分配到两间办公室：每个员工是一个独立的 Skill（`skills/<岗位>/SKILL.md`），写明职责、工作流程、交付格式、红线和常用工具。内容不绑定任何具体网站或项目，可用于任何新业务（包括预测市场网站）。
 
-## 花名册（25 人）
+## 预测市场总部（25 人）
 
 | 工号 | 姓名 | 岗位 | 文件夹 | 负责 |
 |---|---|---|---|---|
@@ -34,9 +34,36 @@
 
 ⭐ = 第二批补充的岗位。
 
+## rstart 办公室（18 人）
+
+技能文件是通用的，不绑定具体网站；下面只是这间办公室的人员安排。
+
+| 工号 | 姓名 | 职位 | 使用的技能 |
+|---|---|---|---|
+| RS-001 | 赵启明 | 站点负责人 | `team-lead` |
+| RS-002 | 孟佳怡 | 活动与会员运营 | `liveops-manager` |
+| RS-003 | 何以安 | 奖池与玩法策划 | `prize-pool-designer` |
+| RS-004 | 蒋芊芊 | 选品采购 | `merchandise-buyer` |
+| RS-005 | 马骁 | 仓储发货 | `fulfillment-specialist` |
+| RS-006 | 林晚 | 客服专员（白班） | `customer-support` |
+| RS-007 | 吴星河 | 客服专员（夜班） | `customer-support` |
+| RS-008 | 叶小舟 | AI 客服工程师 | `ml-engineer` |
+| RS-009 | 霍锋 | 风控反作弊 | `fraud-analyst` |
+| RS-010 | 钟毓 | 财务对账 | `finance-controller` |
+| RS-011 | 孔令仪 | 合规与法务 | `compliance-officer` |
+| RS-012 | 邓晨 | 全栈工程师 | `software-engineer` |
+| RS-013 | 曹蕾 | 测试员 | `qa-tester` |
+| RS-014 | 袁拓海 | 运维工程师 | `devops-sre` |
+| RS-015 | 卫衡 | 安全工程师 | `security-engineer` |
+| RS-016 | 潘悦 | 美术与商品图 | `brand-designer` |
+| RS-017 | 夏天乐 | 内容与社媒 | `social-media-creator` |
+| RS-018 | 郑思琪 | 数据分析师 | `data-analyst` |
+
+新增的通用岗位：`prize-pool-designer`（奖池与玩法策划）、`merchandise-buyer`（选品采购）、`fulfillment-specialist`（仓储发货）、`liveops-manager`（活动与会员运营）、`fraud-analyst`（风控反作弊）。
+
 ## 员工看板
 
-`dashboard/index.html` 是一个 3D 办公室看板：每位员工每天上下班打卡，显示心情、工作状态和掌握的技能。
+`dashboard/index.html` 是两间办公室的 3D 看板：员工 24 小时在岗，每 3 小时汇报一次工作状态，可以查看心情、工作日志和掌握的技能。
 
 ## 协作关系
 
