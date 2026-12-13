@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 预测市场（知几）—— 与 rstart 并存的安装脚本
 # 只新增，不修改 rstart 的任何文件、端口、Nginx 站点。
+# 用法：bash install-server.sh [DeepSeek API Key]   （带 Key 运行可直接写入或更新配置）
 #   程序目录：/opt/prediction-market
 #   系统服务：prediction-market.service
 #   内部端口：127.0.0.1:3300
@@ -44,7 +45,7 @@ cp "$SRC/public/index.html" "$APP/public/index.html"
 echo "==> 4/6 生成配置（已存在则保留）"
 if [ ! -f "$APP/config.json" ]; then
   TOKEN=$(openssl rand -hex 16)
-  KEY="${DEEPSEEK_API_KEY:-}"
+  KEY="${1:-${DEEPSEEK_API_KEY:-}}"
   if [ -z "$KEY" ] && [ -t 0 ]; then
     read -r -p "请输入 DeepSeek API Key（没有直接回车，以后再填）: " KEY || true
   fi
@@ -56,10 +57,20 @@ if [ ! -f "$APP/config.json" ]; then
   "fetchIntervalMin": 10,
   "maxAnalyzePerCycle": 12,
   "autoApproveLow": false,
-  "llm": { "baseUrl": "https://api.deepseek.com", "model": "deepseek-chat", "apiKey": "$KEY" }
+  "llm": { "baseUrl": "https://api.deepseek.com", "model": "deepseek-flash", "apiKey": "$KEY", "extraBody": { "thinking": { "type": "disabled" } } }
 }
 EOF
 fi
+# 已有配置：用参数更新 Key，并把旧模型名升级为 deepseek-flash
+NEWKEY="${1:-}" node -e '
+const fs=require("fs"),f=process.argv[1],c=JSON.parse(fs.readFileSync(f,"utf8"));
+c.llm=c.llm||{};
+if(process.env.NEWKEY)c.llm.apiKey=process.env.NEWKEY;
+if(!c.llm.model||c.llm.model==="deepseek-chat")c.llm.model="deepseek-flash";
+if(!c.llm.extraBody&&/deepseek/.test(c.llm.baseUrl||"https://api.deepseek.com"))c.llm.extraBody={thinking:{type:"disabled"}};
+fs.writeFileSync(f,JSON.stringify(c,null,2));
+console.log("    AI 模型："+c.llm.model+"，Key："+(c.llm.apiKey?"已配置":"未配置"));
+' "$APP/config.json"
 id -u "$RUN_USER" >/dev/null 2>&1 || useradd -r -s /usr/sbin/nologin -d "$APP" "$RUN_USER"
 chown -R "$RUN_USER:$RUN_USER" "$APP"
 chmod 600 "$APP/config.json"

@@ -28,7 +28,7 @@ const DEFAULT_CFG = {
   maxAnalyzePerCycle: 12,      // 每轮最多交给 AI 分析几条（控制费用）
   maxItemsPerFeed: 8,          // 每个源每轮最多取几条新条目
   autoApproveLow: false,       // 低风险题是否自动上线
-  llm: { baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat', apiKey: '' },
+  llm: { baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash', apiKey: '', extraBody: { thinking: { type: 'disabled' } } },
   feeds: [
     { name: '科技新闻', cat: '科技', url: GT('TECHNOLOGY') },
     { name: '体育新闻', cat: '体育', url: GT('SPORTS') },
@@ -134,7 +134,7 @@ const SYSTEM_PROMPT = `你是预测市场的出题编辑。根据一条新闻，
 {"suitable":true或false,"reason":"不适合时写原因","title":"题目","type":"binary或multi","outcomes":["是","否"]或多选项,"probs":[与选项对应的初始概率，和为1],"close_at":"截止时间，ISO8601 带时区","rules":"结算规则","source":"结算来源","risk":"低、中或高"}`;
 
 async function askLLM(n) {
-  const body = {
+  const body = Object.assign({}, cfg.llm.extraBody || {}, {
     model: cfg.llm.model,
     temperature: 0.3,
     response_format: { type: 'json_object' },
@@ -142,7 +142,7 @@ async function askLLM(n) {
       { role: 'system', content: SYSTEM_PROMPT },
       { role: 'user', content: `当前时间：${new Date().toISOString()}\n分类：${n.cat}\n新闻标题：${n.title}\n新闻来源：${n.src || '未知'}\n发布时间：${new Date(n.t).toISOString()}` }
     ]
-  };
+  });
   const r = await fetch(cfg.llm.baseUrl.replace(/\/$/, '') + '/chat/completions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cfg.llm.apiKey },
@@ -185,7 +185,8 @@ function validate(n, a) {
 async function analyze(n) {
   const bad = hitBlacklist(n.title);
   if (bad) { n.status = 'rejected'; n.reject = '命中禁止词：' + bad; return; }
-  if (!cfg.llm.apiKey) { n.status = 'rejected'; n.reject = '未配置 AI 接口 Key，无法自动出题'; return; }
+  if (!cfg.llm.apiKey) { n.status = 'rejected'; n.reject = '未配置 AI 接口 Key，无法自动出题'; n.retry = true; return; }
+  n.tries = (n.tries || 0) + 1;
   try {
     const v = validate(n, await askLLM(n));
     if (v.reject) { n.status = 'rejected'; n.reject = v.reject; return; }
@@ -195,6 +196,7 @@ async function analyze(n) {
   } catch (e) {
     n.status = 'rejected';
     n.reject = 'AI 处理失败：' + String(e.message).slice(0, 80);
+    n.retry = n.tries < 3;
     console.error('[AI]', e.message);
   }
 }
@@ -221,11 +223,14 @@ async function cycle() {
       } catch (e) { console.error('[抓取失败]', f.name, e.message); }
     }
     fresh.sort((a, b) => b.t - a.t);
+    // 之前因为没配 Key、余额不足等原因失败的新闻（24 小时内），重新排队分析
+    const retry = db.news.filter((n) => n.retry && n.status === 'rejected' && Date.now() - n.t < 864e5).slice(0, cfg.maxAnalyzePerCycle);
     db.news.unshift(...fresh);
     save();
     console.log(`[抓取] 新增 ${fresh.length} 条`);
     const queue = fresh.slice(0, cfg.maxAnalyzePerCycle);
     for (const n of fresh.slice(cfg.maxAnalyzePerCycle)) { n.status = 'rejected'; n.reject = '本轮分析名额已满，跳过'; }
+    if (cfg.llm.apiKey) for (const n of retry) { if (queue.length >= cfg.maxAnalyzePerCycle) break; n.status = 'analyzing'; n.retry = false; delete n.reject; queue.push(n); }
     for (const n of queue) { await analyze(n); save(); }
   } finally {
     running = false;
