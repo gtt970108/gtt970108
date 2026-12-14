@@ -139,7 +139,12 @@ const SYSTEM_PROMPT = `你是一个中文预测市场网站的出题编辑，目
 
 async function chatJSON(system, user, maxMs = 60000) {
   const body = Object.assign({}, cfg.llm.extraBody || {}, { model: cfg.llm.model, temperature: 0.2, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] });
-  const r = await fetch(cfg.llm.baseUrl.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cfg.llm.apiKey }, body: JSON.stringify(body), signal: AbortSignal.timeout(maxMs) });
+  let r;
+  for (let k = 0; k < 3; k++) { // 503/429（繁忙/限流）自动等待重试
+    r = await fetch(cfg.llm.baseUrl.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cfg.llm.apiKey }, body: JSON.stringify(body), signal: AbortSignal.timeout(maxMs) });
+    if (r.ok || ![429, 500, 502, 503, 504].includes(r.status)) break;
+    await new Promise((ok) => setTimeout(ok, 4000 * (k + 1)));
+  }
   if (!r.ok) throw new Error('AI 接口返回 ' + r.status);
   const j = await r.json();
   const s = String((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '').replace(/^```(?:json)?|```$/g, '').trim();
@@ -186,13 +191,33 @@ const ARTICLE_PROMPT = `你是「知几」新闻频道的编辑。下面是几�
 5. 全文 1000 到 1500 字，每段 150 到 250 字，语言客观中立、通俗易读，多用具体名称和细节，少用空话套话；
 6. 最后一句给读者抛出一个开放问题，引导讨论（例如“你认为……会……吗？”）；
 5. 只输出 JSON：{"title":"标题","lead":"导语","sections":[{"h":"小标题，可为空","text":"段落"}]}`;
+// 每条展示的新闻都配一篇短文（300 到 500 字），4 条一次批量生成，节省 AI 额度；热度最高的再由 writeArticles 写成深度长文
+async function writeShorts() {
+  if (!cfg.llm.apiKey || cfg.articles === false) return;
+  const todo = N.news.filter((n) => n.img && !n.body && !n.shortFail && Date.now() - n.t < 2 * 864e5 && (!isForeign(n.title) || n.zt)).sort((a, b) => b.t - a.t).slice(0, 16);
+  for (let k = 0; k < todo.length; k += 4) {
+    const batch = todo.slice(k, k + 4);
+    try {
+      const a = await chatJSON(`你是「知几」新闻频道的编辑。为下面每条新闻各写一篇原创中文短稿。要求：本次事件的事实只能来自给出的标题和摘要，不得编造数字、引语；不得照抄原句；可以补充公认的背景知识（写成“背景”），人名、公司名、球队名不得改动；每篇包含：导语一段（交代何时何人何事），正文 2 到 3 段（每段 100 字左右，带小标题，讲清事件、背景、看点），全文 300 到 500 字，结尾抛出一个引导讨论的问题。只输出 JSON：{"items":[{"i":序号,"lead":"导语","sections":[{"h":"小标题","text":"段落"}]}]}`,
+        batch.map((n, i) => `${i}. 来源：${n.src}\n标题：${n.zt || n.title}\n摘要：${(n.zd || n.desc || '').replace(/<[^>]+>/g, ' ').slice(0, 400) || '（无）'}`).join('\n\n'), 90000);
+      for (const x of a.items || []) {
+        const n = batch[+x.i]; if (!n || !x.lead) continue;
+        const sec = (x.sections || []).filter((y) => y && y.text).map((y) => ({ h: String(y.h || '').slice(0, 40), text: String(y.text).slice(0, 800) })).slice(0, 4);
+        if (sec.length < 2) continue;
+        n.lead = String(x.lead).slice(0, 400); n.body = sec; n.bodyV = 1; n.refs = [{ src: n.src, title: n.zt || n.title, link: n.link }];
+      }
+      for (const n of batch) if (!n.body) { n.shortTries = (n.shortTries || 0) + 1; if (n.shortTries >= 3) n.shortFail = 1; }
+      newsDirty = true;
+    } catch (e) { log('[短稿] ' + e.message + '，下一轮重试'); break; }
+  }
+}
 async function writeArticles() {
   if (!cfg.llm.apiKey || cfg.articles === false) return;
   const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
   if (!N.artDaily || N.artDaily.date !== today) N.artDaily = { date: today, n: 0 };
   const cap = +cfg.articlesPerDay || 30;
   const pool = N.news.filter((n) => Date.now() - n.t < 864e5);
-  const cand = pool.filter((n) => n.img && (!n.body || n.bodyV !== 2) && !n.bodyFail && (!isForeign(n.title) || n.zt)).sort((a, b) => (b.body ? 1 : 0) - (a.body ? 1 : 0) || (b.score || 0) - (a.score || 0)).slice(0, 3);
+  const cand = pool.filter((n) => n.img && (!n.body || n.bodyV !== 2) && (n.score || 0) >= 2 && !n.bodyFail && (!isForeign(n.title) || n.zt)).sort((a, b) => (b.body ? 1 : 0) - (a.body ? 1 : 0) || (b.score || 0) - (a.score || 0)).slice(0, 3);
   for (const n of cand) {
     if (N.artDaily.n >= cap) break;
     const g = bigrams(n.zt || n.title);
@@ -254,7 +279,7 @@ async function analyze(n) {
 function publishNews(n, edits) {
   const d = Object.assign({}, n.draft, edits || {});
   const m = E.createMarket({ title: d.title, desc: d.desc, cat: d.cat, p: d.p, outcomes: d.outcomes, closeAt: d.closeAt, rules: d.rules, source: d.source,
-    featured: d.hot >= 8, auto: { kind: 'news', meta: { newsId: n.id, img: n.img || '' } }, news: [{ t: n.t, title: n.title, link: n.link, src: n.src, img: n.img || '' }] });
+    featured: d.hot >= 8, auto: { kind: 'news', meta: { newsId: n.id, img: n.img || '', hot: d.hot || 5 } }, news: [{ t: n.t, title: n.title, link: n.link, src: n.src, img: n.img || '' }] });
   n.status = 'live'; n.mid = m.id; n.approvedAt = Date.now(); newsDirty = true;
   log('[上线] ' + m.title);
   return m;
@@ -288,7 +313,7 @@ async function newsCycle() {
     const bj = new Date(Date.now() + 8 * 3600e3), today = bj.toISOString().slice(0, 10);
     if (!N.daily || N.daily.date !== today) N.daily = { date: today, n: 0 };
     const quota = Math.max(0, +cfg.dailyQuota || 0);
-    const allowNow = Math.min(quota, Math.ceil(quota * (bj.getUTCHours() + 1) / 24));
+    const allowNow = quota; // 每天一次性出满（按热度从高到低）
     let tries = 0;
     while (N.daily.n < allowNow && tries < cfg.maxAnalyzePerCycle && queue.length) {
       const n = queue.shift(); tries++;
@@ -296,7 +321,7 @@ async function newsCycle() {
       if (n.status === 'drafted' || n.status === 'live') N.daily.n++;
     }
     log(`[新闻] 新增 ${added} 条，24 小时内 ${pool.length} 条；今日已出题 ${N.daily.n}/${quota}，本轮分析 ${tries} 条`);
-    await enrichImages(); await translateNews(); await writeArticles();
+    await enrichImages(); await translateNews(); await writeShorts(); await writeArticles();
     for (const n of N.news) if (n.status === 'queued' && Date.now() - n.t > 864e5) { n.status = 'news'; n.reject = '仅作为新闻展示'; }
     newsDirty = true;
   } finally { newsRunning = false; newsNext = Date.now() + cfg.fetchIntervalMin * 60e3; }
@@ -345,17 +370,25 @@ function siteUrl(req) { return (cfg.siteUrl || ('http://' + (req.headers.host ||
 const mUrl = (m) => `/m/${m.id}/${encodeURIComponent(m.slug)}`;
 
 const CORE = ['加密货币', '体育', '电竞'];
+const isNewsM = (m) => (m.auto && m.auto.kind === 'news') || (!CORE.includes(m.cat) && !(m.auto && ['crypto', 'football', 'us', 'esports'].includes(m.auto.kind)));
+// 话题热度：成交量 + 新闻被多少家媒体报道 + AI 评估的话题热度
+function heat(m) {
+  let h = E.vol24(m) + (m.featured ? 3000 : 0) + (m.status === 'open' ? 1000 : 0);
+  if (m.auto && m.auto.kind === 'news') { const n = N.news.find((x) => x.id === m.auto.meta.newsId); h += ((n && n.score) || 0) * 400 + (m.auto.meta.hot || 5) * 300 + (n ? (n.comments || []).length * 200 + (n.likes || []).length * 100 : 0); }
+  return h;
+}
 function listMarkets({ cat, group, kind, lg, sort = 'hot', status = 'open', q, limit = 60, offset = 0 } = {}) {
   let ms = Object.values(E.db.markets).filter(visible);
   if (status === 'open') ms = ms.filter((m) => m.status !== 'resolved'); else if (status === 'resolved') ms = ms.filter((m) => m.status === 'resolved');
-  if (group === 'news') ms = ms.filter((m) => !CORE.includes(m.cat));
+  if (group === 'news') ms = ms.filter(isNewsM);
   if (kind) ms = ms.filter((m) => m.auto && m.auto.kind === kind);
   if (lg) ms = ms.filter((m) => lgOf(m) === lg);
   if (cat && cat !== '全部') ms = ms.filter((m) => m.cat === cat);
   if (q) { q = String(q).toLowerCase(); ms = ms.filter((m) => (m.title + m.outcomes.join(' ') + m.cat).toLowerCase().includes(q)); }
   const v24 = new Map(ms.map((m) => [m.id, E.vol24(m)]));
+  const hm = new Map(ms.map((m) => [m.id, heat(m)]));
   const sorters = {
-    hot: (a, b) => (v24.get(b.id) + (b.featured ? 3000 : 0) + (b.status === 'open' ? 1000 : 0)) - (v24.get(a.id) + (a.featured ? 3000 : 0) + (a.status === 'open' ? 1000 : 0)),
+    hot: (a, b) => hm.get(b.id) - hm.get(a.id),
     new: (a, b) => b.createdAt - a.createdAt, end: (a, b) => (a.status === 'open' ? a.closeAt : 9e15) - (b.status === 'open' ? b.closeAt : 9e15), vol: (a, b) => b.volume - a.volume
   };
   ms.sort(sorters[sort] || sorters.hot);
@@ -365,8 +398,8 @@ function homeData() {
   const open = Object.values(E.db.markets).filter((m) => visible(m) && E.tradable(m));
   const S = (m) => E.summary(m, true);
   const byV = open.slice().sort((a, b) => E.vol24(b) + (b.featured ? 2000 : 0) - E.vol24(a) - (a.featured ? 2000 : 0));
-  const newsHot = byV.filter((m) => !CORE.includes(m.cat));
-  const hero = newsHot.concat(byV.filter((m) => CORE.includes(m.cat))).slice(0, 2).map((m) => E.summary(m));
+  const newsHot = open.filter(isNewsM).sort((a, b) => heat(b) - heat(a));
+  const hero = newsHot.concat(byV.filter((m) => !isNewsM(m))).slice(0, 2).map((m) => E.summary(m));
   // 热门话题：按进行中的市场数量统计联赛、游戏、币种和新闻分类
   const tc = {}; for (const m of open) { const k = lgOf(m); if (!k) continue; tc[k] = tc[k] || { label: k, n: 0, v: 0, kind: m.auto ? m.auto.kind : 'manual', img: m.auto && m.auto.meta ? (m.auto.kind === 'crypto' ? 'coin:' + m.auto.meta.sym : m.auto.meta.emblem || '') : '' }; tc[k].n++; tc[k].v += E.vol24(m); }
   const topics = Object.values(tc).sort((a, b) => b.v + b.n * 50 - a.v - a.n * 50).slice(0, 18);
@@ -379,7 +412,7 @@ function homeData() {
 const NEWS_HIDE = ['自杀', '自残', '性侵', '强奸', '色情', '血腥', '斩首'];
 const NEWS_CATS = ['热点', '国际', '科技', '经济', '娱乐', '体育', '电竞', '加密货币'];
 function newsList({ cat, limit = 60, hot } = {}) {
-  let L = N.news.filter((n) => n.img && Date.now() - n.t < 2 * 864e5 && !NEWS_HIDE.some((w) => n.title.includes(w)) && !(isForeign(n.title) && !n.zt && cfg.translate !== false && cfg.llm.apiKey));
+  let L = N.news.filter((n) => n.img && (n.body || (n.zd || n.desc || '').length > 30) && Date.now() - n.t < 2 * 864e5 && !NEWS_HIDE.some((w) => n.title.includes(w)) && !(isForeign(n.title) && !n.zt && cfg.translate !== false && cfg.llm.apiKey));
   if (cat && cat !== '全部') L = L.filter((n) => n.cat === cat);
   // 同一事件多家媒体报道时只保留一条
   if (hot) L = L.slice().sort((a, b) => (b.score || 0) - (a.score || 0)); else L = L.slice().sort((a, b) => b.t - a.t);
