@@ -474,9 +474,10 @@ async function viewArticle(app) {
     <div class="nmeta">${newsChip(n.cat)}<span>${esc(n.src)}</span><span>·</span><span>${dstr(n.t)}</span></div>
     <h1>${esc(n.title)}</h1>${n.orig ? `<div class="orig muted small">原标题：${esc(n.orig)}</div>` : ''}
     ${n.img ? `<div class="hero-img"><img src="${esc(n.img)}" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></div>` : ''}
-    ${n.desc ? `<p class="lead">${esc(n.desc)}</p>` : ''}
+    ${n.body ? `<p class="lead">${esc(n.lead)}</p><div class="abody">${n.body.map((b) => (b.h ? `<h2>${esc(b.h)}</h2>` : '') + `<p>${esc(b.text)}</p>`).join('')}</div>` : n.desc ? `<p class="lead">${esc(n.desc)}</p>` : ''}
     ${n.market ? `<div class="art-mk"><div class="small muted">这条新闻正在被预测</div>${card(n.market)}</div>` : ''}
-    <div class="art-foot"><span class="muted small">以上为新闻摘要，完整报道版权归 ${esc(n.src)} 所有。</span><a class="btn" href="${esc(n.link)}" target="_blank" rel="nofollow noopener">阅读完整报道 ↗</a></div>
+    ${n.refs ? `<div class="refs"><b>参考报道</b>${n.refs.map((r) => `<a href="${esc(r.link)}" target="_blank" rel="nofollow noopener">${esc(r.src)}：${esc(r.title)}</a>`).join('')}<div class="muted small">本文由知几 AI 编辑根据以上公开报道中的事实整理撰写，观点与表述不代表原媒体。</div></div>` : ''}
+    <div class="art-foot"><span class="muted small">${n.body ? '' : `以上为新闻摘要，完整报道版权归 ${esc(n.src)} 所有。`}</span><a class="btn" href="${esc(n.link)}" target="_blank" rel="nofollow noopener">阅读完整报道 ↗</a></div>
   </article></div>
   <aside class="home-side"><div class="card pad side-list"><h3>📰 更多${esc(n.cat)}新闻</h3>${n.more.map((x) => `<a class="si" href="/n/${x.id}" data-link><span class="nthumb sm">${art(x.cat, 60)}${x.img ? `<img src="${esc(x.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span><div class="t">${esc(x.title)}</div></a>`).join('')}</div></aside></div>`;
 }
@@ -486,7 +487,7 @@ async function viewNews(app) {
   app.innerHTML = `${newsTabs('feed')}<div class="chips nchips">${['全部', ...NEWS_CATS].map((c) => `<a href="/news/feed${c === '全部' ? '' : '/' + encodeURIComponent(c)}" data-link class="fchip ${(R.cat || '全部') === c ? 'on' : ''}">${c}</a>`).join('')}</div>
   <div class="home"><div class="home-main"><div class="card pad"><div class="nlist">${d.items.map((n) => `<div class="nwi">
       <a class="nimg" href="/n/${n.id}" data-link><span class="nthumb">${art(n.cat, 112)}${n.img ? `<img src="${esc(n.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span></a><div class="nbody"><div class="nmeta">${newsChip(n.cat)}<span>${esc(n.src)}</span><span>·</span><span>${ago(n.t)}</span>${n.hot >= 6 ? '<span class="nhot">🔥 热</span>' : ''}</div>
-      <a class="ntitle" href="/n/${n.id}" data-link>${esc(n.title)}</a>${n.desc ? `<p class="ndesc">${esc(n.desc)}</p>` : ''}${mLink(n)}</div></div>`).join('') || '<div class="empty-state">暂时没有新闻</div>'}</div></div></div>
+      <a class="ntitle" href="/n/${n.id}" data-link>${n.full ? '<span class="fulltag">全文</span>' : ''}${esc(n.title)}</a>${n.desc ? `<p class="ndesc">${esc(n.desc)}</p>` : ''}${mLink(n)}</div></div>`).join('') || '<div class="empty-state">暂时没有新闻</div>'}</div></div></div>
   <aside class="home-side"><div class="card pad side-list"><h3>🔥 热度榜</h3>${d.hot.map((n, k) => `<div class="nrank"><b class="${k < 3 ? 'top' : ''}">${k + 1}</b><div><a href="/n/${n.id}" data-link>${esc(n.title)}</a><small class="muted">${esc(n.src)} · ${ago(n.t)}</small>${mLink(n)}</div></div>`).join('')}</div>
   <div class="card pad"><h3>关于新闻</h3><p class="small muted" style="margin:0">我们从全球媒体实时汇总热门新闻，每天精选少量最受关注的话题生成预测题。标题版权归原媒体所有。</p></div></aside></div>`;
 }

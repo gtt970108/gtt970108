@@ -319,4 +319,4 @@ function hotScore(item, pool) {
   return n * 3 + (item.top ? 4 : 0) + Math.max(0, 6 - ageH) * 0.5 + (item.catWeight || 0);
 }
 
-module.exports = { Crypto, Football, Esports, UsSports, hotScore, COINS, fmtPrice, bjLabel };
+module.exports = { Crypto, Football, Esports, UsSports, hotScore, bigrams, similar, COINS, fmtPrice, bjLabel };
