@@ -8,7 +8,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { Engine, probs } = require('./engine');
+const { Engine, probs, lgOf } = require('./engine');
 const { Crypto, Football, Esports, UsSports, hotScore, bigrams, similar, COINS, fmtPrice, bjLabel } = require('./sources');
 
 const ROOT = __dirname;
@@ -345,11 +345,12 @@ function siteUrl(req) { return (cfg.siteUrl || ('http://' + (req.headers.host ||
 const mUrl = (m) => `/m/${m.id}/${encodeURIComponent(m.slug)}`;
 
 const CORE = ['加密货币', '体育', '电竞'];
-function listMarkets({ cat, group, kind, sort = 'hot', status = 'open', q, limit = 60, offset = 0 } = {}) {
+function listMarkets({ cat, group, kind, lg, sort = 'hot', status = 'open', q, limit = 60, offset = 0 } = {}) {
   let ms = Object.values(E.db.markets).filter(visible);
   if (status === 'open') ms = ms.filter((m) => m.status !== 'resolved'); else if (status === 'resolved') ms = ms.filter((m) => m.status === 'resolved');
   if (group === 'news') ms = ms.filter((m) => !CORE.includes(m.cat));
   if (kind) ms = ms.filter((m) => m.auto && m.auto.kind === kind);
+  if (lg) ms = ms.filter((m) => lgOf(m) === lg);
   if (cat && cat !== '全部') ms = ms.filter((m) => m.cat === cat);
   if (q) { q = String(q).toLowerCase(); ms = ms.filter((m) => (m.title + m.outcomes.join(' ') + m.cat).toLowerCase().includes(q)); }
   const v24 = new Map(ms.map((m) => [m.id, E.vol24(m)]));
@@ -364,12 +365,16 @@ function homeData() {
   const open = Object.values(E.db.markets).filter((m) => visible(m) && E.tradable(m));
   const S = (m) => E.summary(m, true);
   const byV = open.slice().sort((a, b) => E.vol24(b) + (b.featured ? 2000 : 0) - E.vol24(a) - (a.featured ? 2000 : 0));
-  const hero = byV.slice(0, 4).map((m) => E.summary(m));
+  const newsHot = byV.filter((m) => !CORE.includes(m.cat));
+  const hero = newsHot.concat(byV.filter((m) => CORE.includes(m.cat))).slice(0, 2).map((m) => E.summary(m));
+  // 热门话题：按进行中的市场数量统计联赛、游戏、币种和新闻分类
+  const tc = {}; for (const m of open) { const k = lgOf(m); if (!k) continue; tc[k] = tc[k] || { label: k, n: 0, v: 0, kind: m.auto ? m.auto.kind : 'manual', img: m.auto && m.auto.meta ? (m.auto.kind === 'crypto' ? 'coin:' + m.auto.meta.sym : m.auto.meta.emblem || '') : '' }; tc[k].n++; tc[k].v += E.vol24(m); }
+  const topics = Object.values(tc).sort((a, b) => b.v + b.n * 50 - a.v - a.n * 50).slice(0, 18);
   const movers = open.map((m) => ({ m, c: Math.abs(E.change24(m, m.outcomes.length === 2 && m.outcomes[0] === '是' ? 0 : probs(m).indexOf(Math.max(...probs(m))))) })).sort((a, b) => b.c - a.c).slice(0, 5).map((x) => S(x.m));
   const closing = open.slice().sort((a, b) => a.closeAt - b.closeAt).slice(0, 5).map(S);
   const fresh = open.slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, 5).map(S);
   const cats = {}; for (const m of Object.values(E.db.markets)) if (visible(m) && m.status !== 'resolved') cats[m.cat] = (cats[m.cat] || 0) + 1;
-  return { hero, movers, closing, fresh, cats, trades: E.db.trades.slice(0, 20).map((t) => E.pubTrade(t)), prices: pricesOut() };
+  return { hero, topics, movers, closing, fresh, cats, trades: E.db.trades.slice(0, 20).map((t) => E.pubTrade(t)), prices: pricesOut() };
 }
 const NEWS_HIDE = ['自杀', '自残', '性侵', '强奸', '色情', '血腥', '斩首'];
 const NEWS_CATS = ['热点', '国际', '科技', '经济', '娱乐', '体育', '电竞', '加密货币'];

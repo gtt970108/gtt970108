@@ -31,6 +31,14 @@ function slugText(title) {
   return String(title).replace(/[？?！!，,。.：:；;、“”"'‘’（）()【】\[\]{}<>《》\/\\|#%&+=]/g, ' ').trim().replace(/\s+/g, '-').slice(0, 48);
 }
 
+function lgOf(m) {
+  const k = m.auto && m.auto.kind, mt = (m.auto && m.auto.meta) || {};
+  if (k === 'football') return mt.comp || '足球';
+  if (k === 'us') return mt.league || '体育';
+  if (k === 'esports') return mt.game || '电竞';
+  if (k === 'crypto') return mt.sym || '加密货币';
+  return m.cat;
+}
 class Engine {
   constructor(dir) {
     this.file = path.join(dir, 'db.json');
@@ -222,7 +230,7 @@ class Engine {
       id: m.id, slug: m.slug, title: m.title, cat: m.cat, type: m.type, outcomes: m.outcomes,
       p: p.map((x) => +x.toFixed(4)), status: m.status, winner: m.winner, closeAt: m.closeAt, createdAt: m.createdAt,
       volume: Math.round(m.volume), vol24: Math.round(this.vol24(m)), holders: this.holders(m), chg: +this.change24(m, lead).toFixed(4),
-      lead, auto: m.auto ? m.auto.kind : null, logos: m.auto && m.auto.meta && m.auto.meta.logos ? m.auto.meta.logos : undefined, emblem: m.auto && m.auto.meta && m.auto.meta.emblem ? m.auto.meta.emblem : undefined, sym: m.auto && m.auto.kind === 'crypto' ? m.auto.meta.sym : undefined, img: m.auto && m.auto.meta && m.auto.meta.img ? m.auto.meta.img : undefined, featured: !!m.featured, live: m.auto && m.auto.live ? m.auto.live : undefined
+      lead, auto: m.auto ? m.auto.kind : null, logos: m.auto && m.auto.meta && m.auto.meta.logos ? m.auto.meta.logos : undefined, emblem: m.auto && m.auto.meta && m.auto.meta.emblem ? m.auto.meta.emblem : undefined, sym: m.auto && m.auto.kind === 'crypto' ? m.auto.meta.sym : undefined, img: m.auto && m.auto.meta && m.auto.meta.img ? m.auto.meta.img : undefined, featured: !!m.featured, live: m.auto && m.auto.live ? m.auto.live : undefined, lg: lgOf(m), sub: m.auto && m.auto.kind === 'esports' ? m.auto.meta.league : undefined
     };
     if (!light) Object.assign(o, { b: m.b, q: m.q, rules: m.rules, source: m.source, desc: m.desc, hist: m.hist, comments: m.comments.slice(0, 50), news: (m.news || []).slice(0, 20), resolvedAt: m.resolvedAt, resolveNote: m.resolveNote, meta: m.auto ? m.auto.meta : null });
     return o;
@@ -261,4 +269,4 @@ class Engine {
   }
 }
 
-module.exports = { Engine, probs, sharesFor, proceedsFor, slugText, START_BALANCE };
+module.exports = { lgOf, Engine, probs, sharesFor, proceedsFor, slugText, START_BALANCE };
