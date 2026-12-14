@@ -28,7 +28,7 @@ const DEFAULT_CFG = {
   maxAnalyzePerCycle: 12,      // 每轮最多交给 AI 分析几条（控制费用）
   maxItemsPerFeed: 8,          // 每个源每轮最多取几条新条目
   autoApproveLow: false,       // 低风险题是否自动上线
-  llm: { baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash', apiKey: '', extraBody: { thinking: { type: 'disabled' } } },
+  llm: { baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash', apiKey: '' },
   feeds: [
     { name: '科技新闻', cat: '科技', url: GT('TECHNOLOGY') },
     { name: '体育新闻', cat: '体育', url: GT('SPORTS') },
@@ -49,6 +49,8 @@ function loadCfg() {
   try { user = JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')); } catch (e) { /* 使用默认值 */ }
   const c = Object.assign({}, DEFAULT_CFG, user);
   c.llm = Object.assign({}, DEFAULT_CFG.llm, user.llm || {});
+  // DeepSeek 需要关闭思考模式；其他服务商（如 Gemini）不认识这个参数，不能带
+  if (!('extraBody' in (user.llm || {})) && /deepseek/.test(c.llm.baseUrl)) c.llm.extraBody = { thinking: { type: 'disabled' } };
   if (!c.adminToken) {
     c.adminToken = crypto.randomBytes(16).toString('hex');
     console.warn('[提示] config.json 未设置 adminToken，本次启动临时口令：' + c.adminToken);
