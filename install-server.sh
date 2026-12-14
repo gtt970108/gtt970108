@@ -60,7 +60,7 @@ if [ -n "$HEXKEY" ]; then ARGKEY=$(node -e 'process.stdout.write(Buffer.from(pro
 echo "==> 3/6 复制程序到 $APP"
 mkdir -p "$APP/data" "$APP/public"
 [ -f "$APP/data/news.json" ] && [ ! -f "$APP/data/news.v1.bak" ] && cp "$APP/data/news.json" "$APP/data/news.v1.bak"
-cp "$SRC/server.js" "$SRC/engine.js" "$SRC/sources.js" "$APP/"
+cp "$SRC/server.js" "$SRC/engine.js" "$SRC/sources.js" "$SRC/i18n.js" "$APP/"
 rm -f "$APP/public/index.html"
 cp "$SRC/public/app.js" "$SRC/public/app.css" "$SRC/public/admin.html" "$SRC/public/favicon.svg" "$APP/public/"
 

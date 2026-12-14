@@ -482,3 +482,6 @@ a.card,.mcard{color:inherit}
 #fnews .ngrid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
 @media (max-width:980px){.hx2{grid-template-columns:1fr}.three{grid-template-columns:1fr}}
 @media (max-width:600px){.hc-body{grid-template-columns:1fr}.hc-chart{display:none}.hcard{min-height:auto}.hcard h2{font-size:17px}.feed-grid{grid-template-columns:1fr}}
+.langbtn{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;cursor:pointer;color:var(--text);white-space:nowrap;margin-right:8px}
+.langs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.langs button{padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-weight:600;cursor:pointer;color:var(--text)}.langs button.on{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
+@media (max-width:860px){.langbtn span{display:none}.langbtn{padding:6px 9px;margin-right:4px}}

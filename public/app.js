@@ -7,13 +7,60 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const now = () => Date.now();
 const DAY = 864e5, HOUR = 36e5;
 const SITE = window.__SITE__ || { name: '知几' };
+/* ---------- 多语言（自动翻译） ---------- */
+const LANGS = SITE.langs || { zh: '简体中文' };
+const LANG = SITE.lang && LANGS[SITE.lang] ? SITE.lang : 'zh';
+const LPFX = LANG === 'zh' ? '' : '/' + LANG;
+const LOCALE = { zh: 'zh-CN', en: 'en', tw: 'zh-TW', es: 'es', pt: 'pt-BR', id: 'id', ja: 'ja', ko: 'ko' }[LANG] || 'en';
+const stripLang = (p) => p.replace(/^\/(en|tw|es|pt|id|ja|ko)(?=\/|$)/, '') || '/';
+(function autoLang() { // 首次访问按浏览器语言自动切换
+  let saved = null; try { saved = localStorage.getItem('pm-lang'); } catch (e) { /* 忽略 */ }
+  const want = saved || (() => { const n = (navigator.language || 'zh').toLowerCase(); if (/^zh-(tw|hk|mo|hant)/.test(n)) return 'tw'; if (n.startsWith('zh')) return 'zh'; const b = n.slice(0, 2); return LANGS[b] ? b : b === 'ms' ? 'id' : 'en'; })();
+  if (!saved && want !== LANG && LANGS[want] && !/bot|spider|crawl/i.test(navigator.userAgent)) { try { localStorage.setItem('pm-lang', want); } catch (e) { /* 忽略 */ } location.replace((want === 'zh' ? '' : '/' + want) + stripLang(location.pathname) + location.search); }
+})();
+const HANRE = /[\u3400-\u9fff]/;
+const TR = { dict: {}, pending: new Set(), timer: 0, retry: 0, raf: 0 };
+try { Object.assign(TR.dict, JSON.parse(localStorage.getItem('pm-i18n-' + LANG) || '{}')); } catch (e) { /* 忽略 */ }
+function trNorm(s) { const vals = []; const k = String(s).replace(/\s+/g, ' ').trim().replace(/\d+(?:[.,:]\d+)*/g, (m) => { vals.push(m); return '{' + (vals.length - 1) + '}'; }); return { k, vals }; }
+function T(s) { if (LANG === 'zh' || !HANRE.test(s)) return s; const { k, vals } = trNorm(s); const t = TR.dict[k]; if (t == null) { TR.pending.add(k); trSchedule(); return s; } return t.replace(/\{(\d+)\}/g, (m, i) => (vals[+i] !== undefined ? vals[+i] : m)); }
+function trNode(n) {
+  const cur = n.nodeValue; if (n.__tr === cur) return;
+  n.__zh = cur; if (!HANRE.test(cur)) return;
+  const lead = cur.match(/^\s*/)[0], tail = cur.match(/\s*$/)[0], out = T(cur);
+  if (out !== cur) { n.nodeValue = lead + out.trim() + tail; n.__tr = n.nodeValue; }
+}
+function trApply(root) {
+  if (LANG === 'zh') return;
+  root = root || document.body;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentNode && /^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode.nodeName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  let n; while ((n = w.nextNode())) trNode(n);
+  root.querySelectorAll('[placeholder],[title],[aria-label]').forEach((el) => { for (const a of ['placeholder', 'title', 'aria-label']) { const v = el.getAttribute(a); if (v && HANRE.test(v)) { const o = T(v); if (o !== v) el.setAttribute(a, o); } } });
+  root.querySelectorAll('a[href^="/"]').forEach((a) => { const h = a.getAttribute('href'); if (!/^\/(static|api|favicon|sitemap|robots|admin)/.test(h) && !h.startsWith(LPFX + '/') && h !== LPFX) a.setAttribute('href', LPFX + h); });
+  if (HANRE.test(document.title)) document.title = T(document.title);
+}
+function trSchedule() {
+  if (TR.timer || !TR.pending.size) return;
+  TR.timer = setTimeout(async () => {
+    const keys = [...TR.pending].slice(0, 300); TR.timer = 0;
+    try {
+      const r = await fetch('/api/tr', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang: LANG, keys }) }).then((x) => x.json());
+      for (const k of keys) if (r.map && r.map[k] != null) { TR.dict[k] = r.map[k]; TR.pending.delete(k); }
+      try { localStorage.setItem('pm-i18n-' + LANG, JSON.stringify(TR.dict)); } catch (e) { /* 空间不足就算了 */ }
+      if (Object.keys(r.map || {}).length) trApply();
+      if (r.pending && TR.retry++ < 40) { for (const k of keys) if (TR.dict[k] == null) TR.pending.add(k); setTimeout(trSchedule, 5000); } else { for (const k of keys) TR.pending.delete(k); }
+    } catch (e) { /* 下次再试 */ }
+  }, 300);
+}
+if (LANG !== 'zh') {
+  new MutationObserver(() => { if (!TR.raf) TR.raf = requestAnimationFrame(() => { TR.raf = 0; trApply(); }); }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+}
 const INIT = window.__INIT__ || {};
 const COLORS = ['#2f6bff', '#12a150', '#f59e0b', '#e11d74', '#7c3aed', '#0891b2', '#ea580c', '#64748b'];
 const CATS = ['加密货币', '体育', '电竞', '科技', '经济', '娱乐', '国际', '热点'];
 const NEWS_CATS = ['热点', '国际', '科技', '经济', '娱乐', '体育', '电竞', '加密货币'];
 
 /* ---------- 格式 ---------- */
-const fmt = (n) => { n = +n || 0; const a = Math.abs(n); if (a >= 1e8) return (n / 1e8).toFixed(1) + '亿'; if (a >= 1e4) return (n / 1e4).toFixed(1) + '万'; return n.toLocaleString('zh-CN', { maximumFractionDigits: a < 100 ? 1 : 0 }); };
+const fmt = (n) => { n = +n || 0; const a = Math.abs(n); if (LANG !== 'zh') return a >= 1e4 ? new Intl.NumberFormat(LOCALE, { notation: 'compact', maximumFractionDigits: 1 }).format(n) : n.toLocaleString(LOCALE, { maximumFractionDigits: a < 100 ? 1 : 0 }); if (a >= 1e8) return (n / 1e8).toFixed(1) + '亿'; if (a >= 1e4) return (n / 1e4).toFixed(1) + '万'; return n.toLocaleString('zh-CN', { maximumFractionDigits: a < 100 ? 1 : 0 }); };
 const fmtInt = (n) => Math.round(n).toLocaleString('zh-CN');
 const pct = (p) => { const v = p * 100; return (v > 0 && v < 1 ? '<1' : v > 99 && v < 100 ? '>99' : Math.round(v)) + '%'; };
 const cents = (p) => { const v = p * 100; return v < 1 ? '<1¢' : v > 99 ? '>99¢' : (v < 10 ? v.toFixed(1) : Math.round(v)) + '¢'; };
@@ -98,6 +145,7 @@ function shell() {
       <a href="/" data-link data-r="home">市场</a><a href="/news" data-link data-r="news">新闻</a><a href="/leaders" data-link data-r="leaders">排行榜</a>
       <a href="/activity" data-link data-r="activity">动态</a><a href="/portfolio" data-link data-r="portfolio">持仓</a>
     </nav>
+    <button class="langbtn" data-act="lang" title="Language">🌐 <span>${esc(LANGS[LANG])}</span></button>
     <div class="wallet" id="wallet"></div>
   </div></header>
   <div class="catbar"><div class="catbar-in" id="catbar"></div></div>
@@ -130,7 +178,7 @@ function header() {
 /* ---------- 路由 ---------- */
 let R = { name: 'home' };
 function parse(path) {
-  path = decodeURIComponent(path); let m;
+  path = stripLang(decodeURIComponent(path)); let m;
   if (path === '/' || path === '') return { name: 'home' };
   if ((m = path.match(/^\/c\/([^/]+)/))) return { name: 'cat', cat: m[1] };
   if ((m = path.match(/^\/m\/([a-z0-9]+)/i))) return { name: 'market', id: m[1] };
@@ -141,7 +189,8 @@ function parse(path) {
   const k = path.replace(/^\//, '').replace(/\/$/, '');
   return ['portfolio', 'leaders', 'activity', 'wallet', 'about'].includes(k) ? { name: k } : { name: '404' };
 }
-function go(path, replace) { if (replace) history.replaceState({}, '', path); else history.pushState({}, '', path); route(true); }
+function go(path, replace) {
+  if (LPFX && !path.startsWith(LPFX + '/') && path !== LPFX) path = LPFX + (path.startsWith('/') ? path : '/' + path); if (replace) history.replaceState({}, '', path); else history.pushState({}, '', path); route(true); }
 window.addEventListener('popstate', () => route(true));
 async function route(scroll) {
   const prevCat = R.cat; R = parse(location.pathname); if (R.cat !== prevCat) UI.sub = 0;
@@ -652,6 +701,12 @@ document.addEventListener('click', async (e) => {
   if (d.quick) { const el = $('#tamt'), bal = ME ? ME.balance : 1000; el.value = d.quick === 'max' ? Math.floor(bal) : Math.min(Math.floor(bal), (+el.value || 0) + +d.quick); UI.amt = el.value; updatePreview(); return; }
   if (d.qsh) { const x = myPos(CUR.id).find((y) => y.i === UI.sel); if (x) $('#tsh').value = d.qsh === '1' ? x.sh : (x.sh * d.qsh).toFixed(2); updatePreview(); return; }
   try {
+    if (d.act === 'lang') {
+      const bg = document.createElement('div'); bg.className = 'modal-bg';
+      bg.innerHTML = `<div class="modal"><h3>🌐 Language</h3><div class="langs">${Object.entries(LANGS).map(([k, v]) => `<button class="${k === LANG ? 'on' : ''}" data-lang="${k}">${esc(v)}</button>`).join('')}</div></div>`;
+      bg.onclick = (ev) => { const b = ev.target.closest('[data-lang]'); if (b) { try { localStorage.setItem('pm-lang', b.dataset.lang); } catch (x) { /* 忽略 */ } location.href = (b.dataset.lang === 'zh' ? '' : '/' + b.dataset.lang) + stripLang(location.pathname) + location.search; } else if (ev.target === bg) bg.remove(); };
+      document.body.appendChild(bg); return;
+    }
     if (d.act === 'share') return openShare(R.name === 'market' && CUR ? CUR.title : CURART ? CURART.title : document.title);
     if (d.act === 'gocmt') { const el = $('#acin'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); } return; }
     if (d.act === 'alike') { await ensureUser(); CURART = await api('/api/news/like', { id: CURART.id }); renderArtSocial(); return; }
@@ -663,7 +718,7 @@ document.addEventListener('click', async (e) => {
     if (d.act === 'join') { await ensureUser(); route(); return; }
     if (d.act === 'bonus') { await ensureUser(); const r = await api('/api/bonus', {}); ME = r.me; header(); toast('签到成功 +100 积分'); if (R.name === 'wallet') route(); return; }
     if (d.act === 'comment') { const v = $('#cin').value.trim(); if (!v) return toast('写点什么吧'); await ensureUser(); const r = await api('/api/comment', { mid: CUR.id, text: v }); CUR.comments = r.comments; $('#cin').value = ''; liveMarket(); return; }
-    if (d.act === 'rename') { const v = prompt('新的昵称（2–16 个字）', ME.name); if (!v) return; const r = await api('/api/rename', { name: v }); ME = r.me; header(); route(); toast('昵称已修改'); return; }
+    if (d.act === 'rename') { const v = prompt(T('新的昵称（2–16 个字）'), ME.name); if (!v) return; const r = await api('/api/rename', { name: v }); ME = r.me; header(); route(); toast('昵称已修改'); return; }
   } catch (err) { toast(err.message); }
 });
 document.addEventListener('input', (e) => { if (e.target.id === 'tamt') { UI.amt = e.target.value; updatePreview(); } else if (e.target.id === 'tsh') updatePreview(); });
@@ -694,6 +749,7 @@ setInterval(() => { if (R.name === 'home' || R.name === 'cat') api('/api/home').
 
 /* ---------- 启动 ---------- */
 (async function start() {
+  if (LANG !== 'zh') { try { Object.assign(TR.dict, await fetch('/api/i18n/' + LANG).then((r) => r.json())); } catch (e) { /* 忽略 */ } }
   shell();
   await loadMe();
   await route(false);

@@ -57,6 +57,7 @@ async function overview(m){const o=await api('overview');const S=o.sources;
     <tr><td>足球（football-data.org）</td><td>${srcTag(0,S.football.on,S.football.err)}</td><td class="small muted">${S.football.last?'上次 '+dstr(S.football.last):esc(S.football.err)}</td></tr>
     <tr><td>电竞（PandaScore）</td><td>${srcTag(0,S.esports.on,S.esports.err)}</td><td class="small muted">${S.esports.last?'上次 '+dstr(S.esports.last):esc(S.esports.err)}</td></tr>
     <tr><td>NBA/NFL/NHL（ESPN）</td><td>${srcTag(0,S.us&&S.us.on,S.us&&S.us.err)}</td><td class="small muted">${S.us&&S.us.last?'上次 '+dstr(S.us.last):''}</td></tr>
+    <tr><td>多语言自动翻译</td><td>${o.i18n?'<span class="tag g">运行中</span>':''}</td><td class="small muted">${o.i18n?Object.entries(o.i18n.langs).map(([l,v])=>l+' '+v.done+(v.queued?'（排队 '+v.queued+'）':'')).join(' · ')+' · 今日调用 '+o.i18n.callsToday:''}</td></tr>
     <tr><td>AI 出题</td><td>${srcTag(0,S.ai.on,'')}</td><td class="small muted">${esc(S.ai.model)}</td></tr>
     <tr><td>新闻抓取</td><td>${o.news.running?'<span class="tag y">运行中</span>':'<span class="tag g">空闲</span>'}</td><td class="small muted">上次 ${dstr(o.news.last)} · 下次 ${dstr(o.news.next)}</td></tr></table>
     <div class="row" style="margin-top:12px"><button class="b" id="f1">立即抓取新闻</button><button class="b" id="f2">立即同步体育/电竞</button></div></div>
