@@ -147,8 +147,13 @@ async function chatJSON(system, user, maxMs = 60000) {
   }
   if (!r.ok) throw new Error('AI 接口返回 ' + r.status);
   const j = await r.json();
-  const s = String((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '').replace(/^```(?:json)?|```$/g, '').trim();
-  return JSON.parse(s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1));
+  const s = String((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '').replace(/```(?:json)?/g, '').trim();
+  const body2 = s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1);
+  try { return JSON.parse(body2); } catch (e) {
+    // 有时 AI 会连续输出多个 JSON 对象，把它们合并起来
+    const arr = JSON.parse('[' + body2.replace(/}\s*{/g, '},{') + ']');
+    return { items: arr.flatMap((x) => (x && x.items) ? x.items : [x]) };
+  }
 }
 const isForeign = (t) => (t.match(/[a-zA-Z]/g) || []).length > (t.match(/[\u4e00-\u9fff]/g) || []).length;
 // 英文新闻：批量翻译标题和摘要（每次 12 条一起，节省 AI 额度）
@@ -315,7 +320,8 @@ async function newsCycle() {
     const quota = Math.max(0, +cfg.dailyQuota || 0);
     const allowNow = quota; // 每天一次性出满（按热度从高到低）
     let tries = 0;
-    while (N.daily.n < allowNow && tries < cfg.maxAnalyzePerCycle && queue.length) {
+    const maxTries = Math.max(cfg.maxAnalyzePerCycle, Math.min(15, (allowNow - N.daily.n) * 4));
+    while (N.daily.n < allowNow && tries < maxTries && queue.length) {
       const n = queue.shift(); tries++;
       await analyze(n); newsDirty = true;
       if (n.status === 'drafted' || n.status === 'live') N.daily.n++;
