@@ -199,6 +199,61 @@ class Football {
 }
 
 /* ======================= 电竞 PandaScore ======================= */
+// 美国职业联赛（NBA / NFL / NHL）：ESPN 公开比分接口，无需 Key，自带队徽和实时比分
+const ESPN_LEAGUES = [
+  { key: 'nba', path: 'basketball/nba', name: 'NBA', zh: 'NBA 篮球' },
+  { key: 'nfl', path: 'football/nfl', name: 'NFL', zh: 'NFL 橄榄球' },
+  { key: 'nhl', path: 'hockey/nhl', name: 'NHL', zh: 'NHL 冰球' }
+];
+class UsSports {
+  constructor(engine, log) { this.e = engine; this.log = log; this.err = ''; this.last = 0; }
+  async run(settings) {
+    if (settings.usSports === false) return;
+    const ymd = (t) => new Date(t - 5 * HOUR).toISOString().slice(0, 10).replace(/-/g, ''); // 美东日期
+    try {
+      let made = 0;
+      for (const L of ESPN_LEAGUES) {
+        for (const d of [ymd(now()), ymd(now() + 24 * HOUR)]) {
+          const j = await getJSON(`https://site.api.espn.com/apis/site/v2/sports/${L.path}/scoreboard?dates=${d}`);
+          for (const ev of j.events || []) {
+            const c = ev.competitions && ev.competitions[0]; if (!c) continue;
+            const home = c.competitors.find((x) => x.homeAway === 'home'), away = c.competitors.find((x) => x.homeAway === 'away');
+            if (!home || !away) continue;
+            const id = 'es' + L.key + ev.id, m = this.e.get(id), st = ev.status && ev.status.type || {};
+            const start = Date.parse(ev.date);
+            const H = home.team.shortDisplayName || home.team.displayName, A = away.team.shortDisplayName || away.team.displayName;
+            if (!m) {
+              if (st.state !== 'pre' || start - now() < 20 * 60e3 || start - now() > 40 * HOUR) continue;
+              const open = Object.values(this.e.db.markets).filter((x) => x.auto && x.auto.kind === 'us' && x.status === 'open').length;
+              if (open >= (settings.usMax || 30)) continue;
+              this.e.createMarket({
+                id, title: `${L.name}：${A} @ ${H}，谁会赢？`, cat: '体育', outcomes: [`${H} 胜`, `${A} 胜`], p: [0.55, 0.45], closeAt: start, b: 240, featured: L.key === 'nba',
+                desc: `${L.zh}，${A}（客）对阵 ${H}（主），开赛时间 ${bjLabel(start)}（北京时间）。开赛后停止交易。`,
+                rules: '以官方最终比分为准（含加时）。比赛取消、延期超过 48 小时或以平局结束，按成本退款。',
+                source: 'ESPN 官方比分', auto: { kind: 'us', meta: { league: L.name, evId: ev.id, path: L.path, home: H, away: A, logos: [home.team.logo || '', away.team.logo || ''], emblem: '' } }
+              });
+              made++;
+              continue;
+            }
+            if (m.status === 'resolved') continue;
+            const sc = `${home.score ?? 0} - ${away.score ?? 0}`;
+            if (st.state === 'in') { m.auto.live = { score: sc, status: '进行中 ' + (st.shortDetail || '') }; if (m.status === 'open') this.e.close(m); this.e.touch(); }
+            if (st.state === 'post' && st.completed) {
+              m.auto.live = { score: sc, status: '已结束' };
+              const w = home.winner ? 0 : away.winner ? 1 : -1;
+              this.e.resolve(m, w, w === -1 ? '平局或无结果，按成本退款' : `比分 ${sc}（主-客）`);
+              this.log(`[${L.name}] 结算 ${m.title} → ${w === -1 ? '退款' : m.outcomes[w]}`);
+            }
+            if (['STATUS_POSTPONED', 'STATUS_CANCELED'].includes(st.name) && now() - start > 48 * HOUR) this.e.resolve(m, -1, '比赛取消或延期，按成本退款');
+          }
+        }
+      }
+      this.err = ''; this.last = now();
+      if (made) this.log(`[美职联赛] 新增 ${made} 场`);
+    } catch (e) { this.err = e.message; this.log('[美职联赛] ' + e.message); }
+  }
+}
+
 const GAME = { 'League of Legends': '英雄联盟', 'LoL': '英雄联盟', 'Counter-Strike': 'CS2', 'CS:GO': 'CS2', 'Dota 2': 'Dota 2', 'Valorant': '无畏契约', 'King of Glory': '王者荣耀', 'Mobile Legends: Bang Bang': '无尽对决', 'Rainbow 6 Siege': '彩虹六号' };
 class Esports {
   constructor(engine, log) { this.e = engine; this.log = log; this.err = ''; this.last = 0; }
@@ -264,4 +319,4 @@ function hotScore(item, pool) {
   return n * 3 + (item.top ? 4 : 0) + Math.max(0, 6 - ageH) * 0.5 + (item.catWeight || 0);
 }
 
-module.exports = { Crypto, Football, Esports, hotScore, COINS, fmtPrice, bjLabel };
+module.exports = { Crypto, Football, Esports, UsSports, hotScore, COINS, fmtPrice, bjLabel };

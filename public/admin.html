@@ -56,10 +56,11 @@ async function overview(m){const o=await api('overview');const S=o.sources;
     <tr><td>加密货币行情</td><td>${srcTag(0,S.crypto.on,S.crypto.err)} ${esc(S.crypto.src)}</td><td class="small muted">${S.crypto.prices.map(p=>p.sym+' $'+(+p.price.toPrecision(6))).join(' · ')}</td></tr>
     <tr><td>足球（football-data.org）</td><td>${srcTag(0,S.football.on,S.football.err)}</td><td class="small muted">${S.football.last?'上次 '+dstr(S.football.last):esc(S.football.err)}</td></tr>
     <tr><td>电竞（PandaScore）</td><td>${srcTag(0,S.esports.on,S.esports.err)}</td><td class="small muted">${S.esports.last?'上次 '+dstr(S.esports.last):esc(S.esports.err)}</td></tr>
+    <tr><td>NBA/NFL/NHL（ESPN）</td><td>${srcTag(0,S.us&&S.us.on,S.us&&S.us.err)}</td><td class="small muted">${S.us&&S.us.last?'上次 '+dstr(S.us.last):''}</td></tr>
     <tr><td>AI 出题</td><td>${srcTag(0,S.ai.on,'')}</td><td class="small muted">${esc(S.ai.model)}</td></tr>
     <tr><td>新闻抓取</td><td>${o.news.running?'<span class="tag y">运行中</span>':'<span class="tag g">空闲</span>'}</td><td class="small muted">上次 ${dstr(o.news.last)} · 下次 ${dstr(o.news.next)}</td></tr></table>
     <div class="row" style="margin-top:12px"><button class="b" id="f1">立即抓取新闻</button><button class="b" id="f2">立即同步体育/电竞</button></div></div>
-  <div class="card"><h3>各来源市场数</h3><table><tr><th>来源</th><th>进行中/待结算</th><th>已结算</th></tr>${Object.entries(o.byKind).map(([k,v])=>`<tr><td>${({crypto:'加密货币',football:'足球',esports:'电竞',news:'AI 新闻',manual:'手动'})[k]||k}</td><td>${v.open}</td><td>${v.resolved}</td></tr>`).join('')}</table></div></div>
+  <div class="card"><h3>各来源市场数</h3><table><tr><th>来源</th><th>进行中/待结算</th><th>已结算</th></tr>${Object.entries(o.byKind).map(([k,v])=>`<tr><td>${({crypto:'加密货币',football:'足球',esports:'电竞',us:'NBA/NFL/NHL',news:'AI 新闻',manual:'手动'})[k]||k}</td><td>${v.open}</td><td>${v.resolved}</td></tr>`).join('')}</table></div></div>
   <div class="card"><h3>运行日志</h3><div class="log">${o.logs.map(esc).join('\n')}</div></div>`;
   $('#f1').onclick=async()=>{await api('fetch',{});toast('已开始抓取，稍后刷新查看')};$('#f2').onclick=async()=>{toast('同步中…');await api('sources',{});toast('同步完成');render()}}
 async function review(m){const L=await api('news');const D=L.filter(n=>n.status==='drafted');const rest=L.filter(n=>n.status!=='drafted');
