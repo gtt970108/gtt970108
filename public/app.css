@@ -374,3 +374,16 @@ a.card,.mcard{color:inherit}
 .match .mid{text-align:center;color:var(--muted)}.match .vsb{font-size:22px;font-weight:800;color:var(--text);letter-spacing:2px}
 .match .sc{font-size:28px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums}
 .price .tlogo{margin:0}
+
+.news-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:4px 0 14px}.news-head h1{font-size:22px;margin:0}
+.nwi{padding:14px 0;border-bottom:1px solid var(--line)}.nwi:last-child{border:none}
+.nmeta{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted);margin-bottom:6px;flex-wrap:wrap}
+.nchip{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px}
+.nhot{color:#ef4444;font-weight:700}
+.ntitle{display:block;font-size:16px;font-weight:600;line-height:1.5;color:var(--text)}.ntitle:hover{color:var(--accent)}
+.nmk{display:inline-block;margin-top:8px;font-size:12px;font-weight:700;color:var(--accent);background:var(--accent-bg);padding:4px 10px;border-radius:8px}
+.nrank{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.nrank:last-child{border:none}
+.nrank>b{flex:none;width:22px;height:22px;border-radius:6px;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted)}
+.nrank>b.top{background:#ef4444;color:#fff}
+.nrank a{display:block;font-size:13px;font-weight:600;color:var(--text);line-height:1.45}.nrank small{display:block;margin-top:3px}
+.nrank .nmk{margin-top:6px}

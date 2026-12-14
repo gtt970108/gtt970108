@@ -51,7 +51,7 @@ async function render(){document.querySelectorAll('[data-tab]').forEach(b=>b.cla
   try{await ({overview,review,markets,create,settings})[TAB](m)}catch(e){m.innerHTML=`<div class="card">加载失败：${esc(e.message)}</div>`}}
 const srcTag=(o,on,err)=>!on?'<span class="tag n">未配置</span>':err?`<span class="tag r" title="${esc(err)}">异常</span>`:'<span class="tag g">正常</span>';
 async function overview(m){const o=await api('overview');const S=o.sources;
-  m.innerHTML=`<div class="grid">${[['真实用户',o.users],['24小时新用户',o.users24],['进行中市场',o.open],['市场总数',o.markets],['24小时用户成交笔数',o.trades24],['24小时成交额（含机器人）',fmt(o.volume24)],['待审核 AI 题目',o.news.drafted],['排队新闻',o.news.queued]].map(([a,b])=>`<div class="card stat"><span>${a}</span><b>${b}</b></div>`).join('')}</div>
+  m.innerHTML=`<div class="grid">${[['真实用户',o.users],['24小时新用户',o.users24],['进行中市场',o.open],['市场总数',o.markets],['24小时用户成交笔数',o.trades24],['24小时成交额（含机器人）',fmt(o.volume24)],['今日新闻题',(o.news.daily?o.news.daily.n:0)+' / '+o.news.quota],['待审核 AI 题目',o.news.drafted],['排队新闻',o.news.queued]].map(([a,b])=>`<div class="card stat"><span>${a}</span><b>${b}</b></div>`).join('')}</div>
   <div class="two"><div class="card"><h3>数据源</h3><table>
     <tr><td>加密货币行情</td><td>${srcTag(0,S.crypto.on,S.crypto.err)} ${esc(S.crypto.src)}</td><td class="small muted">${S.crypto.prices.map(p=>p.sym+' $'+(+p.price.toPrecision(6))).join(' · ')}</td></tr>
     <tr><td>足球（football-data.org）</td><td>${srcTag(0,S.football.on,S.football.err)}</td><td class="small muted">${S.football.last?'上次 '+dstr(S.football.last):esc(S.football.err)}</td></tr>
@@ -73,7 +73,7 @@ async function review(m){const L=await api('news');const D=L.filter(n=>n.status=
     <label>结算规则</label><textarea data-k="rules">${esc(d.rules)}</textarea><label>结算来源</label><input data-k="source" value="${esc(d.source)}">
     <div class="row" style="margin-top:10px"><button class="b ok" data-ap="${n.id}">上线</button><button class="b no" data-rj="${n.id}">拒绝</button></div></div>`}).join('')||'<div class="muted">暂无待审核题目</div>'}</div>
   <div class="card"><h3>最近处理的新闻</h3><table><tr><th>时间</th><th>新闻</th><th>状态</th></tr>${rest.slice(0,80).map(n=>`<tr><td class="small muted" style="white-space:nowrap">${dstr(n.t)}</td><td><a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a><div class="small muted">${esc(n.cat)} · ${esc(n.src)}${n.score!=null?' · 热度 '+n.score:''}</div></td>
-    <td>${({live:'<span class="tag g">已上线</span>',queued:'<span class="tag y">排队</span>',rejected:'<span class="tag n">未出题</span>'})[n.status]||esc(n.status)}<div class="small muted">${esc(n.reject||'')}</div>${n.status!=='live'?`<button class="b small" data-an="${n.id}" style="margin-top:4px">让 AI 重新分析</button>`:''}</td></tr>`).join('')}</table></div>`;
+    <td>${({live:'<span class="tag g">已上线</span>',queued:'<span class="tag y">排队</span>',rejected:'<span class="tag n">未出题</span>',news:'<span class="tag n">仅新闻</span>'})[n.status]||esc(n.status)}<div class="small muted">${esc(n.reject||'')}</div>${n.status!=='live'?`<button class="b small" data-an="${n.id}" style="margin-top:4px">让 AI 重新分析</button>`:''}</td></tr>`).join('')}</table></div>`;
   $('#fx').onclick=async()=>{await api('fetch',{});toast('已开始抓取')};
   m.querySelectorAll('[data-ap]').forEach(b=>b.onclick=async()=>{const box=b.closest('.draft'),ed={};box.querySelectorAll('[data-k]').forEach(i=>{ed[i.dataset.k]=i.value});ed.closeAt=new Date(ed.closeAt).getTime();if(ed.p)ed.p=+ed.p;try{await api('news/'+b.dataset.ap+'/approve',ed);toast('已上线');render()}catch(e){toast(e.message)}});
   m.querySelectorAll('[data-rj]').forEach(b=>b.onclick=async()=>{await api('news/'+b.dataset.rj+'/reject',{});render()});
@@ -106,13 +106,13 @@ async function settings(m){const o=await api('overview'),s=o.settings;
   <div class="two"><div><label>足球最多同时开盘</label><input id="s-fm" type="number" value="${s.footballMax}"></div><div><label>电竞最多同时开盘</label><input id="s-em" type="number" value="${s.esportsMax}"></div></div>
   <label>电竞赛事级别</label><select id="s-et"><option value="top" ${s.esportsTier==='top'?'selected':''}>只要顶级赛事（S/A 级）</option><option value="all" ${s.esportsTier==='all'?'selected':''}>包括 B、C 级赛事（淡季时比赛更多）</option></select>
   <label class="row" style="color:var(--text)"><input id="s-cr" type="checkbox" style="width:auto" ${s.crypto?'checked':''}> 自动开设加密货币市场（每小时 / 每天 / 每周）</label></div>
-  <div class="card"><h3>新闻出题</h3><label>抓取间隔（分钟）</label><input id="s-fi" type="number" value="${s.fetchIntervalMin}">
-  <label>每轮最多交给 AI 分析几条（按热度排序）</label><input id="s-ma" type="number" value="${s.maxAnalyzePerCycle}">
+  <div class="card"><h3>新闻出题</h3><label>每天最多出几道新闻题（按热度精选，均匀分布在一天里）</label><input id="s-dq" type="number" value="${s.dailyQuota??5}"><label>抓取间隔（分钟，重启后生效）</label><input id="s-fi" type="number" value="${s.fetchIntervalMin}">
+  <label>每轮最多让 AI 尝试几条（AI 判定不适合会换下一条）</label><input id="s-ma" type="number" value="${s.maxAnalyzePerCycle}">
   <label class="row" style="color:var(--text)"><input id="s-aa" type="checkbox" style="width:auto" ${s.autoApproveLow?'checked':''}> 低风险题目自动上线（不经人工审核）</label>
   <h3 style="margin-top:18px">网站</h3><label>网站名称</label><input id="s-sn" value="${esc(s.siteName)}">
   <label>网站地址（绑定域名后填写，例如 https://example.com，用于 SEO）</label><input id="s-su" value="${esc(s.siteUrl)}" placeholder="留空则使用访问地址"></div></div>
   <button class="b p" id="s-go">保存设置</button>`;
-  $('#s-go').onclick=async()=>{const b={footballMax:+$('#s-fm').value,esportsMax:+$('#s-em').value,esportsTier:$('#s-et').value,crypto:$('#s-cr').checked,fetchIntervalMin:+$('#s-fi').value,maxAnalyzePerCycle:+$('#s-ma').value,autoApproveLow:$('#s-aa').checked,siteName:$('#s-sn').value.trim()||'知几',siteUrl:$('#s-su').value.trim()};
+  $('#s-go').onclick=async()=>{const b={dailyQuota:+$('#s-dq').value,footballMax:+$('#s-fm').value,esportsMax:+$('#s-em').value,esportsTier:$('#s-et').value,crypto:$('#s-cr').checked,fetchIntervalMin:+$('#s-fi').value,maxAnalyzePerCycle:+$('#s-ma').value,autoApproveLow:$('#s-aa').checked,siteName:$('#s-sn').value.trim()||'知几',siteUrl:$('#s-su').value.trim()};
     if($('#s-fb').value.trim())b.footballKey=$('#s-fb').value.trim();if($('#s-es').value.trim())b.esportsKey=$('#s-es').value.trim();
     try{await api('settings',b);toast('已保存');if(b.footballKey||b.esportsKey){toast('已保存，正在同步赛程…');await api('sources',{})}render()}catch(e){toast(e.message)}}}
 TOKEN?api('overview').then(shell).catch(login):login();
