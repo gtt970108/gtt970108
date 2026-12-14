@@ -109,7 +109,7 @@ async function settings(m){const o=await api('overview'),s=o.settings;
   <label class="row" style="color:var(--text)"><input id="s-cr" type="checkbox" style="width:auto" ${s.crypto?'checked':''}> 自动开设加密货币市场（每小时 / 每天 / 每周）</label></div>
   <div class="card"><h3>新闻出题</h3><label>每天最多出几道新闻题（按热度精选，均匀分布在一天里）</label><input id="s-dq" type="number" value="${s.dailyQuota??5}"><label>抓取间隔（分钟，重启后生效）</label><input id="s-fi" type="number" value="${s.fetchIntervalMin}">
   <label>每轮最多让 AI 尝试几条（AI 判定不适合会换下一条）</label><input id="s-ma" type="number" value="${s.maxAnalyzePerCycle}">
-  <label class="row" style="color:var(--text)"><input id="s-aa" type="checkbox" style="width:auto" ${s.autoApproveLow?'checked':''}> 低风险题目自动上线（不经人工审核）</label>
+  <label class="row" style="color:var(--text)"><input id="s-aa" type="checkbox" style="width:auto" ${s.autoApproveLow?'checked':''}> AI 题目自动上线（高风险题已被自动拒绝，不经人工审核）</label>
   <h3 style="margin-top:18px">网站</h3><label>网站名称</label><input id="s-sn" value="${esc(s.siteName)}">
   <label>网站地址（绑定域名后填写，例如 https://example.com，用于 SEO）</label><input id="s-su" value="${esc(s.siteUrl)}" placeholder="留空则使用访问地址"></div></div>
   <button class="b p" id="s-go">保存设置</button>`;

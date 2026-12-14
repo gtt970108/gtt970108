@@ -276,7 +276,7 @@ async function analyze(n) {
     const v = validateDraft(await askLLM(n), n);
     if (v.reject) { n.status = 'rejected'; n.reject = v.reject; return; }
     n.draft = v.draft; n.status = 'drafted'; delete n.reject;
-    if (cfg.autoApproveLow && v.draft.risk === '低') publishNews(n);
+    if (cfg.autoApproveLow && v.draft.risk !== '高') publishNews(n);
   } catch (e) {
     n.status = n.tries < 3 ? 'queued' : 'rejected'; n.reject = 'AI 处理失败：' + String(e.message).slice(0, 100); log('[AI] ' + e.message.slice(0, 160));
   }
