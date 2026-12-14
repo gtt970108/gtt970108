@@ -314,7 +314,7 @@ async function viewMarket(app) {
   app.innerHTML = `<nav class="back small"><a href="/" data-link>首页</a> › <a href="/c/${encodeURIComponent(m.cat)}" data-link>${esc(m.cat)}</a></nav>
   <div class="mgrid"><div class="mleft">
     <div class="card pad c-main">
-      <div class="chips">${statusChip(m)}${liveBadge(m)}</div>
+      <div class="row" style="justify-content:space-between"><div class="chips">${statusChip(m)}${liveBadge(m)}</div><button class="act sm" data-act="share">🔗 分享</button></div>
       <div class="mc-head" style="margin-top:10px">${thumb(m, 56)}<h1 style="margin:0">${esc(m.title)}</h1></div>
       ${m.desc ? `<p class="muted" style="margin:10px 0 0">${esc(m.desc)}</p>` : ''}
       ${m.logos ? matchBanner(m) : ''}<div id="mv-live"></div><div id="mv-head"></div><div class="dstats" id="mv-dstats"></div>
@@ -466,8 +466,9 @@ async function viewNewsMarkets(app) {
     ${L.items.length ? `<div class="grid">${L.items.map(card).join('')}</div>` : '<div class="card empty-state">这个分类暂时还没有预测，先去<a href="/news/feed" data-link style="color:var(--accent)">看看新闻资讯</a>吧</div>'}`;
 }
 async function viewArticle(app) {
-  const n = INIT.article && INIT.article.id === R.id ? INIT.article : await api('/api/news/' + R.id);
-  INIT.article = null;
+  const n = INIT.article && INIT.article.id === R.id && !TOKEN ? INIT.article : await api('/api/news/' + R.id);
+  INIT.article = null; CURART = n;
+  setTimeout(renderArtSocial, 0);
   document.title = `${n.title} - ${SITE.name}`;
   app.innerHTML = `<nav class="back small"><a href="/news/feed" data-link>新闻资讯</a> › <a href="/news/feed/${encodeURIComponent(n.cat)}" data-link>${esc(n.cat)}</a></nav>
   <div class="home"><div class="home-main"><article class="card article">
@@ -477,16 +478,48 @@ async function viewArticle(app) {
     ${n.body ? `<p class="lead">${esc(n.lead)}</p><div class="abody">${n.body.map((b) => (b.h ? `<h2>${esc(b.h)}</h2>` : '') + `<p>${esc(b.text)}</p>`).join('')}</div>` : n.desc ? `<p class="lead">${esc(n.desc)}</p>` : ''}
     ${n.market ? `<div class="art-mk"><div class="small muted">这条新闻正在被预测</div>${card(n.market)}</div>` : ''}
     ${n.refs ? `<div class="refs"><b>参考报道</b>${n.refs.map((r) => `<a href="${esc(r.link)}" target="_blank" rel="nofollow noopener">${esc(r.src)}：${esc(r.title)}</a>`).join('')}<div class="muted small">本文由知几 AI 编辑根据以上公开报道中的事实整理撰写，观点与表述不代表原媒体。</div></div>` : ''}
-    <div class="art-foot"><span class="muted small">${n.body ? '' : `以上为新闻摘要，完整报道版权归 ${esc(n.src)} 所有。`}</span><a class="btn" href="${esc(n.link)}" target="_blank" rel="nofollow noopener">阅读完整报道 ↗</a></div>
-  </article></div>
+    <div class="art-foot"><span class="muted small">${n.body ? '' : `以上为新闻摘要，完整报道版权归 ${esc(n.src)} 所有。`}</span><a class="btn" href="${esc(n.link)}" target="_blank" rel="nofollow noopener">阅读原始报道 ↗</a></div>
+    <div id="art-actions"></div>
+  </article>
+  <div class="card pad" id="art-cmts"></div></div>
   <aside class="home-side"><div class="card pad side-list"><h3>📰 更多${esc(n.cat)}新闻</h3>${n.more.map((x) => `<a class="si" href="/n/${x.id}" data-link><span class="nthumb sm">${art(x.cat, 60)}${x.img ? `<img src="${esc(x.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span><div class="t">${esc(x.title)}</div></a>`).join('')}</div></aside></div>`;
+}
+let CURART = null;
+function renderArtSocial() {
+  const n = CURART; if (!n || !$('#art-actions')) return;
+  $('#art-actions').innerHTML = `<div class="actbar">
+    <button class="act ${n.liked ? 'on' : ''}" data-act="alike">👍 <span>${n.liked ? '已赞' : '点赞'}</span> <b>${n.likes || ''}</b></button>
+    <button class="act" data-act="gocmt">💬 <span>评论</span> <b>${n.comments.length || ''}</b></button>
+    <button class="act" data-act="share">🔗 <span>分享</span></button></div>`;
+  $('#art-cmts').innerHTML = `<h3>💬 评论 <span class="muted small">${n.comments.length}</span></h3>
+    <div class="cbox">${ME ? avatar(ME.name, 32) : '<span class="avatar" style="width:32px;height:32px;background:var(--line)">?</span>'}<div style="flex:1"><textarea id="acin" maxlength="500" placeholder="${ME ? '说说你的看法…' : '写下你的看法，发布时会自动为你创建免费账户'}"></textarea>
+    <div class="row" style="justify-content:space-between;margin-top:8px"><span class="muted small">请友善发言，最多 500 字</span><button class="btn btn-primary" data-act="acmt">发布评论</button></div></div></div>
+    <div class="clist">${n.comments.map((c) => `<div class="citem">${avatar(c.name, 32)}<div style="flex:1;min-width:0"><div class="who"><b>${esc(c.name)}</b><span class="muted small">${ago(c.t)}</span></div><div class="ctext">${esc(c.text)}</div>
+      <button class="clike ${c.liked ? 'on' : ''}" data-clike="${c.id}">👍 ${c.likes || ''}</button></div></div>`).join('') || '<div class="empty-state small">还没有评论，来抢沙发吧</div>'}</div>`;
+}
+function openShare(title, url) {
+  url = url || location.origin + location.pathname;
+  if (navigator.share && matchMedia('(max-width:860px)').matches) { navigator.share({ title, url }).catch(() => {}); return; }
+  const u = encodeURIComponent(url), t = encodeURIComponent(title);
+  const links = [['微博', `https://service.weibo.com/share/share.php?url=${u}&title=${t}`], ['X', `https://twitter.com/intent/tweet?url=${u}&text=${t}`], ['Facebook', `https://www.facebook.com/sharer/sharer.php?u=${u}`],
+    ['Telegram', `https://t.me/share/url?url=${u}&text=${t}`], ['WhatsApp', `https://wa.me/?text=${t}%20${u}`], ['LINE', `https://social-plugins.line.me/lineit/share?url=${u}`]];
+  const bg = document.createElement('div'); bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal"><h3>分享给朋友</h3><p class="muted small" style="margin:0 0 12px">${esc(title)}</p>
+    <div class="shares">${links.map(([nm, href]) => `<a href="${href}" target="_blank" rel="noopener">${nm}</a>`).join('')}</div>
+    <div class="row" style="margin-top:14px"><input id="shurl" value="${esc(url)}" readonly style="flex:1"><button class="btn btn-primary" id="shcopy">复制链接</button></div>
+    <div style="text-align:right;margin-top:12px"><button class="btn" id="shclose">关闭</button></div></div>`;
+  document.body.appendChild(bg);
+  const close = () => bg.remove();
+  bg.onclick = (e) => { if (e.target === bg) close(); };
+  $('#shclose', bg).onclick = close;
+  $('#shcopy', bg).onclick = async () => { try { await navigator.clipboard.writeText(url); } catch (e) { $('#shurl', bg).select(); document.execCommand('copy'); } toast('链接已复制'); close(); };
 }
 async function viewNews(app) {
   app.innerHTML = '<div class="card pad"><div class="skel" style="height:22px;width:40%"></div><div class="skel" style="height:300px;margin-top:14px"></div></div>';
   const d = await api('/api/news' + (R.cat ? '?cat=' + encodeURIComponent(R.cat) : ''));
   app.innerHTML = `${newsTabs('feed')}<div class="chips nchips">${['全部', ...NEWS_CATS].map((c) => `<a href="/news/feed${c === '全部' ? '' : '/' + encodeURIComponent(c)}" data-link class="fchip ${(R.cat || '全部') === c ? 'on' : ''}">${c}</a>`).join('')}</div>
   <div class="home"><div class="home-main"><div class="card pad"><div class="nlist">${d.items.map((n) => `<div class="nwi">
-      <a class="nimg" href="/n/${n.id}" data-link><span class="nthumb">${art(n.cat, 112)}${n.img ? `<img src="${esc(n.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span></a><div class="nbody"><div class="nmeta">${newsChip(n.cat)}<span>${esc(n.src)}</span><span>·</span><span>${ago(n.t)}</span>${n.hot >= 6 ? '<span class="nhot">🔥 热</span>' : ''}</div>
+      <a class="nimg" href="/n/${n.id}" data-link><span class="nthumb">${art(n.cat, 112)}${n.img ? `<img src="${esc(n.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span></a><div class="nbody"><div class="nmeta">${newsChip(n.cat)}<span>${esc(n.src)}</span><span>·</span><span>${ago(n.t)}</span>${n.hot >= 6 ? '<span class="nhot">🔥 热</span>' : ''}${n.nl ? `<span>· 👍 ${n.nl}</span>` : ''}${n.nc ? `<span>· 💬 ${n.nc}</span>` : ''}</div>
       <a class="ntitle" href="/n/${n.id}" data-link>${n.full ? '<span class="fulltag">全文</span>' : ''}${esc(n.title)}</a>${n.desc ? `<p class="ndesc">${esc(n.desc)}</p>` : ''}${mLink(n)}</div></div>`).join('') || '<div class="empty-state">暂时没有新闻</div>'}</div></div></div>
   <aside class="home-side"><div class="card pad side-list"><h3>🔥 热度榜</h3>${d.hot.map((n, k) => `<div class="nrank"><b class="${k < 3 ? 'top' : ''}">${k + 1}</b><div><a href="/n/${n.id}" data-link>${esc(n.title)}</a><small class="muted">${esc(n.src)} · ${ago(n.t)}</small>${mLink(n)}</div></div>`).join('')}</div>
   <div class="card pad"><h3>关于新闻</h3><p class="small muted" style="margin:0">我们从全球媒体实时汇总热门新闻，每天精选少量最受关注的话题生成预测题。标题版权归原媒体所有。</p></div></aside></div>`;
@@ -529,6 +562,11 @@ document.addEventListener('click', async (e) => {
   if (d.quick) { const el = $('#tamt'), bal = ME ? ME.balance : 1000; el.value = d.quick === 'max' ? Math.floor(bal) : Math.min(Math.floor(bal), (+el.value || 0) + +d.quick); UI.amt = el.value; updatePreview(); return; }
   if (d.qsh) { const x = myPos(CUR.id).find((y) => y.i === UI.sel); if (x) $('#tsh').value = d.qsh === '1' ? x.sh : (x.sh * d.qsh).toFixed(2); updatePreview(); return; }
   try {
+    if (d.act === 'share') return openShare(R.name === 'market' && CUR ? CUR.title : CURART ? CURART.title : document.title);
+    if (d.act === 'gocmt') { const el = $('#acin'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); } return; }
+    if (d.act === 'alike') { await ensureUser(); CURART = await api('/api/news/like', { id: CURART.id }); renderArtSocial(); return; }
+    if (d.act === 'acmt') { const v = $('#acin').value.trim(); if (v.length < 2) return toast('评论太短'); await ensureUser(); CURART = await api('/api/news/comment', { id: CURART.id, text: v }); renderArtSocial(); toast('评论已发布'); return; }
+    if (d.clike) { await ensureUser(); CURART = await api('/api/news/clike', { id: CURART.id, cid: d.clike }); renderArtSocial(); return; }
     if (d.act === 'trade') return submitTrade();
     if (d.act === 'join') { await ensureUser(); route(); return; }
     if (d.act === 'bonus') { await ensureUser(); const r = await api('/api/bonus', {}); ME = r.me; header(); toast('签到成功 +100 积分'); if (R.name === 'wallet') route(); return; }

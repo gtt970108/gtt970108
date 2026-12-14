@@ -177,12 +177,14 @@ async function enrichImages() {
   if (todo.length) newsDirty = true;
 }
 // 原创稿件：参考多家媒体对同一事件的标题和摘要（只取事实），由 AI 用自己的话重新写成一篇中文新闻
-const ARTICLE_PROMPT = `你是「知几」新闻频道的编辑。下面是几家媒体对同一件事的标题和摘要。请只依据其中的事实，用你自己的话写一篇原创中文新闻稿。
+const ARTICLE_PROMPT = `你是「知几」新闻频道的编辑。下面是几家媒体对同一件事的标题和摘要。请依据其中的事实，用你自己的话写一篇内容充实、具体的原创中文深度稿。
 要求：
 1. 不得照抄或逐句改写任何一家的原文句子，用自己的结构和表达重新组织；
-2. 不得编造材料里没有的事实、数字、人物引语；不确定的内容写“据报道”“有消息称”；人名、公司名、球队名、地名必须与材料一致，不得改动；
-3. 结构：一个新标题（30 字以内）；一段导语；3 到 4 段正文，可带小标题，分别讲清事件经过、背景、各方关注点、接下来值得关注什么；
-4. 全文 400 到 700 字，语言客观中立、通俗易读；
+2. 本次事件的事实（数字、时间、人物说法）只能来自材料，不得编造；不确定的写“据报道”“有消息称”；人名、公司名、球队名、地名必须与材料一致，不得改动；
+3. 可以运用你掌握的、公认的背景知识让文章更具体：相关公司/球队/人物/产品/游戏的来历和过往、此前类似事件、行业现状、规则或术语解释等。背景知识要写成“回顾”“背景”，与本次新闻事实区分清楚，不要把背景说成本次新闻内容；不确定的背景不要写；
+4. 结构：一个新标题（30 字以内）；一段导语（交代何时、何人、何事）；5 到 7 段正文，每段带小标题，依次覆盖：事件详情、相关背景回顾、关键数据或细节解读、各方反应与关注点、可能的影响、接下来值得关注的时间点和变数；
+5. 全文 1000 到 1500 字，每段 150 到 250 字，语言客观中立、通俗易读，多用具体名称和细节，少用空话套话；
+6. 最后一句给读者抛出一个开放问题，引导讨论（例如“你认为……会……吗？”）；
 5. 只输出 JSON：{"title":"标题","lead":"导语","sections":[{"h":"小标题，可为空","text":"段落"}]}`;
 async function writeArticles() {
   if (!cfg.llm.apiKey || cfg.articles === false) return;
@@ -190,16 +192,16 @@ async function writeArticles() {
   if (!N.artDaily || N.artDaily.date !== today) N.artDaily = { date: today, n: 0 };
   const cap = +cfg.articlesPerDay || 30;
   const pool = N.news.filter((n) => Date.now() - n.t < 864e5);
-  const cand = pool.filter((n) => n.img && !n.body && !n.bodyFail && (!isForeign(n.title) || n.zt)).sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 3);
+  const cand = pool.filter((n) => n.img && (!n.body || n.bodyV !== 2) && !n.bodyFail && (!isForeign(n.title) || n.zt)).sort((a, b) => (b.body ? 1 : 0) - (a.body ? 1 : 0) || (b.score || 0) - (a.score || 0)).slice(0, 3);
   for (const n of cand) {
     if (N.artDaily.n >= cap) break;
     const g = bigrams(n.zt || n.title);
-    const rel = [n].concat(pool.filter((o) => o !== n && similar(g, bigrams(o.zt || o.title)) >= 0.45).slice(0, 4));
+    const rel = [n].concat(pool.filter((o) => o !== n && similar(g, bigrams(o.zt || o.title)) >= 0.4).slice(0, 7));
     try {
       const a = await chatJSON(ARTICLE_PROMPT, rel.map((x, i) => `【报道${i + 1}】来源：${x.src}\n标题：${x.zt || x.title}${x.zt ? '（原文：' + x.title + '）' : ''}\n摘要：${(x.zd || x.desc || '').replace(/<[^>]+>/g, ' ').slice(0, 500)}`).join('\n\n'), 90000);
-      const sections = (a.sections || []).filter((x) => x && x.text).map((x) => ({ h: String(x.h || '').slice(0, 40), text: String(x.text).slice(0, 1200) })).slice(0, 6);
-      if (!a.title || !a.lead || sections.length < 2 || hitBlacklist(a.title + a.lead)) { n.bodyFail = 1; continue; }
-      n.btitle = String(a.title).slice(0, 60); n.lead = String(a.lead).slice(0, 400); n.body = sections;
+      const sections = (a.sections || []).filter((x) => x && x.text).map((x) => ({ h: String(x.h || '').slice(0, 40), text: String(x.text).slice(0, 1500) })).slice(0, 8);
+      if (!a.title || !a.lead || sections.length < 4 || hitBlacklist(a.title + a.lead)) { n.bodyFail = 1; continue; }
+      n.btitle = String(a.title).slice(0, 60); n.lead = String(a.lead).slice(0, 400); n.body = sections; n.bodyV = 2;
       n.refs = rel.map((x) => ({ src: x.src, title: x.zt || x.title, link: x.link }));
       N.artDaily.n++; newsDirty = true;
       log('[原创稿] ' + n.btitle);
@@ -377,13 +379,13 @@ function newsList({ cat, limit = 60, hot } = {}) {
   // 同一事件多家媒体报道时只保留一条
   if (hot) L = L.slice().sort((a, b) => (b.score || 0) - (a.score || 0)); else L = L.slice().sort((a, b) => b.t - a.t);
   const out = [], keys = new Set(), perSrc = {};
-  for (const n of L) { const k = n.title.replace(/[\s\p{P}\p{S}]/gu, '').slice(0, 14); if (keys.has(k)) continue; if (!cat && (perSrc[n.src] = (perSrc[n.src] || 0) + 1) > 6) continue; keys.add(k); const m = n.mid && E.get(n.mid); out.push({ id: n.id, t: n.t, cat: n.cat, title: n.btitle || n.zt || n.title, full: !!n.body, desc: (n.lead || n.zd || n.desc || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160), link: n.link, src: n.src, img: n.img || '', hot: Math.round(n.score || 0), mid: m && !m.hidden ? m.id : undefined, mslug: m ? m.slug : undefined }); if (out.length >= Math.min(200, +limit || 60)) break; }
+  for (const n of L) { const k = n.title.replace(/[\s\p{P}\p{S}]/gu, '').slice(0, 14); if (keys.has(k)) continue; if (!cat && (perSrc[n.src] = (perSrc[n.src] || 0) + 1) > 6) continue; keys.add(k); const m = n.mid && E.get(n.mid); out.push({ id: n.id, t: n.t, cat: n.cat, title: n.btitle || n.zt || n.title, full: !!n.body, nc: (n.comments || []).length, nl: (n.likes || []).length, desc: (n.lead || n.zd || n.desc || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160), link: n.link, src: n.src, img: n.img || '', hot: Math.round(n.score || 0), mid: m && !m.hidden ? m.id : undefined, mslug: m ? m.slug : undefined }); if (out.length >= Math.min(200, +limit || 60)) break; }
   return out;
 }
-function newsOne(id) {
+function newsOne(id, uid) {
   const n = N.news.find((x) => x.id === id); if (!n) return null;
   const m = n.mid && E.get(n.mid);
-  return { id: n.id, t: n.t, cat: n.cat, title: n.btitle || n.zt || n.title, orig: n.zt ? n.title : '', lead: n.lead || '', body: n.body || null, refs: n.refs || null, desc: (n.zd || n.desc || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), origDesc: n.zd ? n.desc : '', link: n.link, src: n.src, img: n.img || '',
+  return { id: n.id, t: n.t, cat: n.cat, title: n.btitle || n.zt || n.title, orig: n.zt ? n.title : '', lead: n.lead || '', body: n.body || null, refs: n.refs || null, likes: (n.likes || []).length, liked: !!(uid && (n.likes || []).includes(uid)), comments: (n.comments || []).slice(0, 100).map((c) => ({ id: c.id, name: c.name, text: c.text, t: c.t, likes: (c.likes || []).length, liked: !!(uid && (c.likes || []).includes(uid)) })), desc: (n.zd || n.desc || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), origDesc: n.zd ? n.desc : '', link: n.link, src: n.src, img: n.img || '',
     market: m && !m.hidden ? E.summary(m, true) : null, more: newsList({ cat: n.cat, limit: 9 }).filter((x) => x.id !== n.id).slice(0, 8) };
 }
 const pricesOut = () => COINS.map((c) => { const p = crypto$.prices[c.sym]; return p ? { sym: c.sym, name: c.name, price: p.price, chg: p.chg } : null; }).filter(Boolean);
@@ -504,7 +506,7 @@ const server = http.createServer(async (req, res) => {
       if ((mm = p.match(/^\/n\/([a-f0-9]+)/))) {
         const n = newsOne(mm[1]);
         if (!n) return send(res, 404, layout(req, { title: '找不到这条新闻', body: '<div class="ssr"><h1>找不到这条新闻</h1><a href="/news/feed">返回新闻</a></div>', init: { route: '404' } }), 'text/html; charset=utf-8');
-        const body = `<div class="ssr">${ssrHeader()}<main><h1>${esc(n.title)}</h1><p>${esc(n.src)} · ${bjLabel(n.t)}</p>${n.img ? `<img src="${esc(n.img)}" alt="${esc(n.title)}" width="640">` : ''}${n.body ? `<p>${esc(n.lead)}</p>${n.body.map((b) => (b.h ? `<h2>${esc(b.h)}</h2>` : '') + `<p>${esc(b.text)}</p>`).join('')}` : `<p>${esc(n.desc)}</p>`}<p><a href="${esc(n.link)}" rel="nofollow noopener" target="_blank">阅读原文</a></p></main></div>`;
+        const body = `<div class="ssr">${ssrHeader()}<main><h1>${esc(n.title)}</h1><p>${esc(n.src)} · ${bjLabel(n.t)}</p>${n.img ? `<img src="${esc(n.img)}" alt="${esc(n.title)}" width="640">` : ''}${n.body ? `<p>${esc(n.lead)}</p>${n.body.map((b) => (b.h ? `<h2>${esc(b.h)}</h2>` : '') + `<p>${esc(b.text)}</p>`).join('')}` : `<p>${esc(n.desc)}</p>`}<p><a href="${esc(n.link)}" rel="nofollow noopener" target="_blank">阅读原文</a></p>${n.comments.length ? `<h2>读者评论</h2><ul>${n.comments.slice(0, 30).map((c) => `<li>${esc(c.name)}：${esc(c.text)}</li>`).join('')}</ul>` : ''}</main></div>`;
         return html(layout(req, { title: n.title, desc: n.desc || n.title, canonical: '/n/' + n.id, body, init: { route: 'article', id: n.id, article: n },
           jsonld: { '@context': 'https://schema.org', '@type': 'NewsArticle', headline: n.title.slice(0, 110), image: n.img ? [n.img] : undefined, datePublished: new Date(n.t).toISOString(), publisher: { '@type': 'Organization', name: n.src }, isBasedOn: n.link } }));
       }
@@ -530,7 +532,7 @@ const server = http.createServer(async (req, res) => {
         s.related = listMarkets({ cat: m.cat, limit: 7 }).items.filter((x) => x.id !== m.id).slice(0, 6);
         return send(res, 200, s);
       }
-      if (p.startsWith('/api/news/')) { const n = newsOne(p.split('/')[3]); return n ? send(res, 200, n) : send(res, 404, { error: '找不到这条新闻' }); }
+      if (p.startsWith('/api/news/')) { const u0 = userOf(req); const n = newsOne(p.split('/')[3], u0 && u0.id); return n ? send(res, 200, n) : send(res, 404, { error: '找不到这条新闻' }); }
       if (p === '/api/news') return send(res, 200, { hot: newsList({ cat: url.searchParams.get('cat'), hot: true, limit: 10 }), items: newsList({ cat: url.searchParams.get('cat'), limit: 80 }) });
       if (p === '/api/leaders') return send(res, 200, leaders());
       if (p === '/api/activity') return send(res, 200, E.db.trades.slice(0, 100).map((t) => E.pubTrade(t)));
@@ -560,6 +562,20 @@ const server = http.createServer(async (req, res) => {
           if (limited('c' + u.id, 5, 60e3)) throw new Error('评论太频繁');
           m.comments.unshift({ id: crypto.randomBytes(4).toString('hex'), name: u.name, text, t: Date.now() }); if (m.comments.length > 300) m.comments.length = 300; E.touch();
           return send(res, 200, { ok: true, comments: m.comments.slice(0, 50) });
+        }
+        if (p === '/api/news/comment' || p === '/api/news/like' || p === '/api/news/clike') {
+          const n = N.news.find((x) => x.id === body.id); if (!n) throw new Error('找不到这条新闻');
+          if (p === '/api/news/comment') {
+            const text = String(body.text || '').trim().slice(0, 500); if (text.length < 2) throw new Error('评论太短');
+            if (limited('c' + u.id, 5, 60e3)) throw new Error('评论太频繁，请稍后再试');
+            n.comments = n.comments || []; n.comments.unshift({ id: crypto.randomBytes(4).toString('hex'), uid: u.id, name: u.name, text, t: Date.now(), likes: [] }); if (n.comments.length > 500) n.comments.length = 500;
+          } else if (p === '/api/news/like') {
+            n.likes = n.likes || []; const k = n.likes.indexOf(u.id); if (k >= 0) n.likes.splice(k, 1); else n.likes.push(u.id);
+          } else {
+            const c = (n.comments || []).find((x) => x.id === body.cid); if (!c) throw new Error('找不到这条评论');
+            c.likes = c.likes || []; const k = c.likes.indexOf(u.id); if (k >= 0) c.likes.splice(k, 1); else c.likes.push(u.id);
+          }
+          newsDirty = true; return send(res, 200, newsOne(n.id, u.id));
         }
         if (p === '/api/rename') { E.rename(u, body.name); return send(res, 200, { ok: true, me: meOut(u) }); }
         if (p === '/api/bonus') { E.bonus(u); return send(res, 200, { ok: true, me: meOut(u) }); }
