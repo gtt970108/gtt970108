@@ -222,7 +222,7 @@ class Engine {
       id: m.id, slug: m.slug, title: m.title, cat: m.cat, type: m.type, outcomes: m.outcomes,
       p: p.map((x) => +x.toFixed(4)), status: m.status, winner: m.winner, closeAt: m.closeAt, createdAt: m.createdAt,
       volume: Math.round(m.volume), vol24: Math.round(this.vol24(m)), holders: this.holders(m), chg: +this.change24(m, lead).toFixed(4),
-      lead, auto: m.auto ? m.auto.kind : null, logos: m.auto && m.auto.meta && m.auto.meta.logos ? m.auto.meta.logos : undefined, emblem: m.auto && m.auto.meta && m.auto.meta.emblem ? m.auto.meta.emblem : undefined, sym: m.auto && m.auto.kind === 'crypto' ? m.auto.meta.sym : undefined, featured: !!m.featured, live: m.auto && m.auto.live ? m.auto.live : undefined
+      lead, auto: m.auto ? m.auto.kind : null, logos: m.auto && m.auto.meta && m.auto.meta.logos ? m.auto.meta.logos : undefined, emblem: m.auto && m.auto.meta && m.auto.meta.emblem ? m.auto.meta.emblem : undefined, sym: m.auto && m.auto.kind === 'crypto' ? m.auto.meta.sym : undefined, img: m.auto && m.auto.meta && m.auto.meta.img ? m.auto.meta.img : undefined, featured: !!m.featured, live: m.auto && m.auto.live ? m.auto.live : undefined
     };
     if (!light) Object.assign(o, { b: m.b, q: m.q, rules: m.rules, source: m.source, desc: m.desc, hist: m.hist, comments: m.comments.slice(0, 50), news: (m.news || []).slice(0, 20), resolvedAt: m.resolvedAt, resolveNote: m.resolveNote, meta: m.auto ? m.auto.meta : null });
     return o;

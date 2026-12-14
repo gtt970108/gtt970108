@@ -387,3 +387,24 @@ a.card,.mcard{color:inherit}
 .nrank>b.top{background:#ef4444;color:#fff}
 .nrank a{display:block;font-size:13px;font-weight:600;color:var(--text);line-height:1.45}.nrank small{display:block;margin-top:3px}
 .nrank .nmk{margin-top:6px}
+
+.catbar a.main{display:inline-flex;align-items:center;gap:6px;font-weight:600}.catbar .mi{font-size:15px}
+.seg{display:inline-flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;gap:4px}
+.seg a{padding:7px 16px;border-radius:9px;font-weight:600;color:var(--muted);font-size:14px}.seg a.on{background:var(--accent);color:#fff}
+.nchips{margin:0 0 12px;gap:8px}.fchip{padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:13px;color:var(--muted)}.fchip.on{background:var(--text);color:var(--card);border-color:var(--text)}
+.nwi{display:flex;gap:14px;align-items:flex-start}.nwi .nimg{flex:none}.nwi .nbody{flex:1;min-width:0}
+.thumb.cover img{object-fit:cover;padding:0}
+.nwi .thumb{border-radius:10px;width:112px!important;height:76px!important}
+.board{margin-bottom:22px}.board .sec-h h2{display:flex;align-items:center;gap:8px}.bic{font-size:18px}.more{font-size:13px;font-weight:600;color:var(--accent)}
+.board .grid{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.ngrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.ncard{padding:0;overflow:hidden;display:flex;flex-direction:column;color:inherit}
+.ncover{position:relative;aspect-ratio:16/9;overflow:hidden;background:var(--bg)}.ncover .art{position:absolute;inset:0;width:100%!important;height:100%!important;border-radius:0}
+.ncover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1}
+.ncb{padding:12px 14px 14px}.nct{font-weight:600;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@media (max-width:860px){.nwi .thumb{width:92px!important;height:64px!important}.ntitle{font-size:15px}}
+.ncover .art svg{width:100%;height:100%}
+.nthumb{position:relative;display:block;width:120px;height:80px;border-radius:10px;overflow:hidden;background:var(--bg)}
+.nthumb .art{position:absolute;inset:0;width:100%!important;height:100%!important;border-radius:0}.nthumb .art svg{width:100%;height:100%}
+.nthumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1}
+@media (max-width:860px){.nthumb{width:96px;height:66px}}

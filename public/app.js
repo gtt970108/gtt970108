@@ -46,13 +46,13 @@ const ART = {
 let artN = 0;
 function art(cat, size = 44) {
   const a = ART[cat] || ART['其他'], g = 'ag' + (artN++);
-  return `<span class="art" style="width:${size}px;height:${size}px"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="${g}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a[0]}"/><stop offset="1" stop-color="${a[1]}"/></linearGradient></defs><rect width="100" height="100" fill="url(#${g})"/><circle cx="88" cy="12" r="26" fill="#fff" opacity=".08"/>${a[2]}</svg></span>`;
+  return `<span class="art" style="width:${size}px;height:${size}px"><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="${g}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a[0]}"/><stop offset="1" stop-color="${a[1]}"/></linearGradient></defs><rect width="100" height="100" fill="url(#${g})"/><circle cx="88" cy="12" r="26" fill="#fff" opacity=".08"/>${a[2]}</svg></span>`;
 }
 const COINIMG = (sym) => `https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/svg/color/${String(sym).toLowerCase()}.svg`;
 function thumb(m, size = 44) {
-  const src = m.sym ? COINIMG(m.sym) : m.emblem || (m.logos && m.logos[0]) || '';
+  const src = m.sym ? COINIMG(m.sym) : m.img || m.emblem || (m.logos && m.logos[0]) || '';
   if (!src) return art(m.cat, size);
-  return `<span class="thumb" style="width:${size}px;height:${size}px">${art(m.cat, size)}<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>`;
+  return `<span class="thumb${m.img ? ' cover' : ''}" style="width:${size}px;height:${size}px">${art(m.cat, size)}<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>`;
 }
 const logo = (src, size = 20) => src ? `<img class="tlogo" src="${esc(src)}" alt="" width="${size}" height="${size}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
 const avatar = (name, size = 26) => { let h = 0; for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) % 360; return `<span class="avatar" style="width:${size}px;height:${size}px;background:hsl(${h} 60% 52%)">${esc(String(name).slice(0, 1))}</span>`; };
@@ -121,10 +121,10 @@ function header() {
     ${ME.lastBonus === today ? '' : '<button class="btn-bonus" data-act="bonus">签到 +100</button>'}
     <a href="/portfolio" data-link class="user-chip hide-m">${avatar(ME.name)}<span class="small">${esc(ME.name)}</span></a>`
     : `<button class="btn btn-primary" data-act="join">免费领 1,000 积分</button>`;
-  $$('[data-r]').forEach((a) => a.classList.toggle('on', a.dataset.r === R.name));
-  $('#catbar').innerHTML = R.name === 'news'
-    ? ['全部', ...NEWS_CATS].map((c) => `<a href="/news${c === '全部' ? '' : '/' + encodeURIComponent(c)}" data-link class="${(R.cat || '全部') === c ? 'on' : ''}">${c}</a>`).join('')
-    : ['热门', ...CATS].map((c) => `<a href="${c === '热门' ? '/' : '/c/' + encodeURIComponent(c)}" data-link class="${(R.name === 'home' && c === '热门') || (R.name === 'cat' && R.cat === c) ? 'on' : ''}">${c === '热门' ? '<span class="cdot"></span>热门' : c}</a>`).join('') + '<a href="/news" data-link>📰 新闻</a>';
+  $$('[data-r]').forEach((a) => a.classList.toggle('on', a.dataset.r === R.name || (a.dataset.r === 'news' && (R.name === 'newsm' || R.name === 'feed'))));
+  const MAIN = [['热门', '/', '🔥'], ['体育', '/c/' + encodeURIComponent('体育'), '⚽'], ['电竞', '/c/' + encodeURIComponent('电竞'), '🎮'], ['加密货币', '/c/' + encodeURIComponent('加密货币'), '₿'], ['新闻', '/news', '📰']];
+  const curMain = R.name === 'home' ? '热门' : R.name === 'newsm' || R.name === 'feed' || (R.name === 'cat' && !['体育', '电竞', '加密货币'].includes(R.cat)) ? '新闻' : R.name === 'cat' ? R.cat : '';
+  $('#catbar').innerHTML = MAIN.map(([c, href, ic]) => `<a href="${href}" data-link class="main ${curMain === c ? 'on' : ''}"><span class="mi">${ic}</span>${c}</a>`).join('');
 }
 
 /* ---------- 路由 ---------- */
@@ -134,7 +134,9 @@ function parse(path) {
   if (path === '/' || path === '') return { name: 'home' };
   if ((m = path.match(/^\/c\/([^/]+)/))) return { name: 'cat', cat: m[1] };
   if ((m = path.match(/^\/m\/([a-z0-9]+)/i))) return { name: 'market', id: m[1] };
-  if ((m = path.match(/^\/news(?:\/([^/]+))?/))) return { name: 'news', cat: m[1] || '' };
+  if ((m = path.match(/^\/news\/feed(?:\/([^/]+))?/))) return { name: 'feed', cat: m[1] || '' };
+  if (/^\/news\/?$/.test(path)) return { name: 'newsm' };
+  if ((m = path.match(/^\/news\/([^/]+)/))) return { name: 'feed', cat: m[1] };
   const k = path.replace(/^\//, '').replace(/\/$/, '');
   return ['portfolio', 'leaders', 'activity', 'wallet', 'about'].includes(k) ? { name: k } : { name: '404' };
 }
@@ -148,7 +150,8 @@ async function route(scroll) {
   try {
     if (R.name === 'home' || R.name === 'cat') await viewHome(app);
     else if (R.name === 'market') await viewMarket(app);
-    else if (R.name === 'news') await viewNews(app);
+    else if (R.name === 'feed') await viewNews(app);
+    else if (R.name === 'newsm') await viewNewsMarkets(app);
     else if (R.name === 'portfolio') await viewPortfolio(app);
     else if (R.name === 'wallet') await viewWallet(app);
     else if (R.name === 'leaders') await viewLeaders(app);
@@ -157,7 +160,8 @@ async function route(scroll) {
     else app.innerHTML = '<div class="card empty-state"><h2>页面不存在</h2><a class="btn" href="/" data-link>返回首页</a></div>';
   } catch (e) { app.innerHTML = `<div class="card empty-state">加载失败：${esc(e.message)}<br><br><button class="btn" onclick="location.reload()">重试</button></div>`; }
   if (R.name === 'market' && CUR) document.title = `${CUR.title} - ${SITE.name}预测市场`;
-  else if (R.name === 'news') document.title = `${R.cat || '全球'}热点新闻 - ${SITE.name}预测市场`;
+  else if (R.name === 'feed') document.title = `${R.cat || '全球'}新闻资讯 - ${SITE.name}预测市场`;
+  else if (R.name === 'newsm') document.title = `新闻预测 - ${SITE.name}预测市场`;
   else if (R.name === 'cat') document.title = `${R.cat}预测市场 - ${SITE.name}预测市场`;
   else if (R.name === 'home') document.title = `${SITE.name}预测市场 - 加密货币、体育、电竞与热点事件预测`;
 }
@@ -233,23 +237,32 @@ async function viewHome(app) {
   app.innerHTML = `${ME ? '' : `<div class="card welcome"><div><b>欢迎来到${esc(SITE.name)}预测市场</b><br><span>免费领取 1,000 虚拟积分，预测比特币、足球、电竞和热点事件。</span></div><button class="btn" data-act="join">立即领取</button></div>`}
     <div class="prices" id="prices"></div><div id="tick"></div>
     <div class="home"><div class="home-main">${cat ? '' : '<div id="hero"></div>'}
-      <div class="sec-h"><h2>${cat ? esc(cat) + '预测' : '全部市场'}</h2><div class="row">
+      ${cat ? '' : '<div id="boards"></div>'}
+${cat ? `      <div class="sec-h"><h2>${cat ? esc(cat) + '预测' : '全部市场'}</h2><div class="row">
         <select id="status"><option value="open">进行中</option><option value="resolved">已结算</option></select>
         <select id="sort"><option value="hot">最热门</option><option value="vol">交易量最高</option><option value="new">最新上线</option><option value="end">即将截止</option></select></div></div>
       <div id="lgrid"><div class="grid">${Array.from({ length: 6 }, () => '<div class="card skel" style="height:190px"></div>').join('')}</div></div>
-    </div><aside class="home-side" id="hside"></aside></div>`;
-  $('#status').value = UI.status; $('#sort').value = UI.sort;
+    </div><aside class="home-side" id="hside"></aside>` : ''}</div>`;
+  if ($('#status')) { $('#status').value = UI.status; $('#sort').value = UI.sort;
   $('#status').onchange = (e) => { UI.status = e.target.value; loadGrid(); };
-  $('#sort').onchange = (e) => { UI.sort = e.target.value; loadGrid(); };
+  $('#sort').onchange = (e) => { UI.sort = e.target.value; loadGrid(); }; }
   const [home] = await Promise.all([api('/api/home'), loadGrid()]);
   HOME = home; renderPrices(home.prices); renderTicker(home.trades); renderSide(home);
-  if (!cat) renderHero();
+  if (!cat) { renderHero(); renderBoards(); }
 }
 async function loadGrid() {
   const g = $('#lgrid'); if (!g) return;
   const qs = new URLSearchParams({ sort: UI.sort, status: UI.status, limit: 60 }); if (R.cat) qs.set('cat', R.cat); if (UI.q) qs.set('q', UI.q);
   const L = await api('/api/markets?' + qs);
   g.innerHTML = L.items.length ? `<div class="grid">${L.items.map(card).join('')}</div>` : `<div class="card empty-state">${UI.q ? '没有找到“' + esc(UI.q) + '”相关的市场' : '这里暂时还没有市场'}</div>`;
+}
+async function renderBoards() {
+  const el = $('#boards'); if (!el) return;
+  const B = [['体育', '⚽', '/c/' + encodeURIComponent('体育'), { cat: '体育' }], ['电竞', '🎮', '/c/' + encodeURIComponent('电竞'), { cat: '电竞' }], ['加密货币', '₿', '/c/' + encodeURIComponent('加密货币'), { cat: '加密货币' }], ['新闻预测', '📊', '/news', { group: 'news' }]];
+  const res = await Promise.all(B.map(([, , , q]) => api('/api/markets?' + new URLSearchParams(Object.assign({ limit: 3, sort: 'hot' }, q))).catch(() => ({ items: [], total: 0 }))));
+  const nw = await api('/api/news').catch(() => ({ items: [] }));
+  el.innerHTML = B.map(([t, ic, href], k) => res[k].items.length ? `<section class="board"><div class="sec-h"><h2><span class="bic">${ic}</span>${t}<small class="muted"> ${res[k].total} 个进行中</small></h2><a class="more" href="${href}" data-link>查看全部 ›</a></div><div class="grid">${res[k].items.map(card).join('')}</div></section>` : '').join('')
+    + (nw.items.length ? `<section class="board"><div class="sec-h"><h2><span class="bic">📰</span>新闻资讯</h2><a class="more" href="/news/feed" data-link>更多新闻 ›</a></div><div class="ngrid">${nw.items.filter((n) => n.img).concat(nw.items.filter((n) => !n.img)).slice(0, 6).map((n) => `<a class="card ncard" href="${esc(n.link)}" target="_blank" rel="nofollow noopener"><div class="ncover">${n.img ? `<img src="${esc(n.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}${art(n.cat, 400)}</div><div class="ncb"><div class="nmeta">${newsChip(n.cat)}<span>${esc(n.src)} · ${ago(n.t)}</span></div><div class="nct">${esc(n.title)}</div></div></a>`).join('')}</div></section>` : '');
 }
 function renderPrices(ps) {
   const el = $('#prices'); if (!el || !ps) return;
@@ -431,13 +444,25 @@ async function viewWallet(app) {
 const NEWS_COLOR = { 热点: '#ef4444', 国际: '#0ea5e9', 科技: '#8b5cf6', 经济: '#0ea371', 娱乐: '#ec4899', 体育: '#3b82f6', 电竞: '#10b981', 加密货币: '#f59e0b' };
 const newsChip = (c) => `<span class="nchip" style="color:${NEWS_COLOR[c] || 'var(--muted)'};background:color-mix(in srgb,${NEWS_COLOR[c] || '#64748b'} 12%,transparent)">${esc(c)}</span>`;
 const mLink = (n) => n.mid ? `<a class="nmk" href="/m/${n.mid}/${encodeURIComponent(n.mslug || '')}" data-link>📊 去预测</a>` : '';
+function newsTabs(on) {
+  return `<div class="news-head"><h1>📰 新闻</h1><div class="seg"><a href="/news" data-link class="${on === 'm' ? 'on' : ''}">📊 新闻预测</a><a href="/news/feed" data-link class="${on === 'feed' ? 'on' : ''}">📰 新闻资讯</a></div></div>`;
+}
+const NEWSM_CATS = ['热点', '国际', '科技', '经济', '娱乐', '其他'];
+async function viewNewsMarkets(app) {
+  const c = new URLSearchParams(location.search).get('c') || '';
+  const qs = new URLSearchParams({ group: 'news', sort: UI.sort, status: UI.status, limit: 60 }); if (c) qs.set('cat', c);
+  const L = await api('/api/markets?' + qs);
+  app.innerHTML = `${newsTabs('m')}<div class="chips nchips">${['全部', ...NEWSM_CATS].map((x) => `<a href="/news${x === '全部' ? '' : '?c=' + encodeURIComponent(x)}" data-link class="fchip ${(c || '全部') === x ? 'on' : ''}">${x}</a>`).join('')}</div>
+    <p class="muted small" style="margin:0 0 14px">每天从全球热点新闻中精选话题出题，可以预测几天到几个月后的结果。</p>
+    ${L.items.length ? `<div class="grid">${L.items.map(card).join('')}</div>` : '<div class="card empty-state">这个分类暂时还没有预测，先去<a href="/news/feed" data-link style="color:var(--accent)">看看新闻资讯</a>吧</div>'}`;
+}
 async function viewNews(app) {
   app.innerHTML = '<div class="card pad"><div class="skel" style="height:22px;width:40%"></div><div class="skel" style="height:300px;margin-top:14px"></div></div>';
   const d = await api('/api/news' + (R.cat ? '?cat=' + encodeURIComponent(R.cat) : ''));
-  app.innerHTML = `<div class="news-head"><h1>${esc(R.cat || '全球')}热点新闻</h1><span class="muted small">每 15 分钟更新 · 来自全球媒体 · 点击标题阅读原文</span></div>
+  app.innerHTML = `${newsTabs('feed')}<div class="chips nchips">${['全部', ...NEWS_CATS].map((c) => `<a href="/news/feed${c === '全部' ? '' : '/' + encodeURIComponent(c)}" data-link class="fchip ${(R.cat || '全部') === c ? 'on' : ''}">${c}</a>`).join('')}</div>
   <div class="home"><div class="home-main"><div class="card pad"><div class="nlist">${d.items.map((n) => `<div class="nwi">
-      <div class="nmeta">${newsChip(n.cat)}<span>${esc(n.src)}</span><span>·</span><span>${ago(n.t)}</span>${n.hot >= 6 ? '<span class="nhot">🔥 热</span>' : ''}</div>
-      <a class="ntitle" href="${esc(n.link)}" target="_blank" rel="nofollow noopener">${esc(n.title)}</a>${mLink(n)}</div>`).join('') || '<div class="empty-state">暂时没有新闻</div>'}</div></div></div>
+      <a class="nimg" href="${esc(n.link)}" target="_blank" rel="nofollow noopener"><span class="nthumb">${art(n.cat, 112)}${n.img ? `<img src="${esc(n.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span></a><div class="nbody"><div class="nmeta">${newsChip(n.cat)}<span>${esc(n.src)}</span><span>·</span><span>${ago(n.t)}</span>${n.hot >= 6 ? '<span class="nhot">🔥 热</span>' : ''}</div>
+      <a class="ntitle" href="${esc(n.link)}" target="_blank" rel="nofollow noopener">${esc(n.title)}</a>${mLink(n)}</div></div>`).join('') || '<div class="empty-state">暂时没有新闻</div>'}</div></div></div>
   <aside class="home-side"><div class="card pad side-list"><h3>🔥 热度榜</h3>${d.hot.map((n, k) => `<div class="nrank"><b class="${k < 3 ? 'top' : ''}">${k + 1}</b><div><a href="${esc(n.link)}" target="_blank" rel="nofollow noopener">${esc(n.title)}</a><small class="muted">${esc(n.src)} · ${ago(n.t)}</small>${mLink(n)}</div></div>`).join('')}</div>
   <div class="card pad"><h3>关于新闻</h3><p class="small muted" style="margin:0">我们从全球媒体实时汇总热门新闻，每天精选少量最受关注的话题生成预测题。标题版权归原媒体所有。</p></div></aside></div>`;
 }

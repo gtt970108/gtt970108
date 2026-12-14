@@ -29,6 +29,19 @@ const DEFAULT_CFG = {
     { name: '体育', cat: '体育', url: GT('SPORTS') },
     { name: '财经', cat: '经济', url: GT('BUSINESS') },
     { name: '娱乐', cat: '娱乐', url: GT('ENTERTAINMENT') },
+    { name: 'BBC 中文', cat: '国际', url: 'https://feeds.bbci.co.uk/zhongwen/simp/rss.xml' },
+    { name: 'BBC World', cat: '国际', url: 'https://feeds.bbci.co.uk/news/world/rss.xml' },
+    { name: 'NYT World', cat: '国际', url: 'https://rss.nytimes.com/services/xml/rss/nyt/World.xml' },
+    { name: 'IT之家', cat: '科技', url: 'https://www.ithome.com/rss/' },
+    { name: '36氪', cat: '科技', url: 'https://36kr.com/feed' },
+    { name: 'The Verge', cat: '科技', url: 'https://www.theverge.com/rss/index.xml' },
+    { name: 'BBC Business', cat: '经济', url: 'https://feeds.bbci.co.uk/news/business/rss.xml' },
+    { name: 'BBC Entertainment', cat: '娱乐', url: 'https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml' },
+    { name: 'BBC Sport', cat: '体育', url: 'https://feeds.bbci.co.uk/sport/rss.xml' },
+    { name: 'ESPN', cat: '体育', url: 'https://www.espn.com/espn/rss/news' },
+    { name: 'CoinDesk', cat: '加密货币', url: 'https://www.coindesk.com/arc/outboundfeeds/rss/' },
+    { name: 'Cointelegraph', cat: '加密货币', url: 'https://cointelegraph.com/rss' },
+    { name: 'Dexerto', cat: '电竞', url: 'https://www.dexerto.com/feed/' },
     { name: '国际', cat: '国际', url: GT('WORLD') },
     { name: '国际（台湾版）', cat: '国际', url: 'https://news.google.com/rss/headlines/section/topic/WORLD?hl=zh-TW&gl=TW&ceid=TW:zh-Hant' },
     { name: 'World', cat: '国际', url: 'https://news.google.com/rss/headlines/section/topic/WORLD?hl=en-US&gl=US&ceid=US:en' },
@@ -84,13 +97,25 @@ function decode(s) {
     .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&amp;/g, '&').trim();
 }
 const tag = (xml, name) => { const m = xml.match(new RegExp('<' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + name + '>', 'i')); return m ? decode(m[1]) : ''; };
+// 从 RSS 条目里找配图：media:thumbnail / media:content / enclosure / 正文里的第一张图
+function findImg(it) {
+  const pick = (u) => { u = String(u || '').replace(/&amp;/g, '&').trim(); return /^https?:\/\//.test(u) && !/\.(gif|svg)(\?|$)/i.test(u) && !/(pixel|tracking|feedburner|1x1|spacer)/i.test(u) ? u.slice(0, 600) : ''; };
+  let m;
+  const thumbs = [...it.matchAll(/<media:(?:thumbnail|content)[^>]*url="([^"]+)"[^>]*>/gi)].map((x) => x[0]);
+  const big = thumbs.map((x) => [x, +((x.match(/width="(\d+)"/) || [])[1] || 0)]).sort((a, b) => b[1] - a[1]);
+  for (const [x] of big) { if (/medium="(video|audio)"|type="(video|audio)/i.test(x)) continue; const u = pick(x.match(/url="([^"]+)"/)[1]); if (u) return u; }
+  if ((m = it.match(/<enclosure[^>]*url="([^"]+)"[^>]*type="image/i)) || (m = it.match(/<enclosure[^>]*type="image[^"]*"[^>]*url="([^"]+)"/i))) { const u = pick(m[1]); if (u) return u; }
+  const raw = it.replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"');
+  if ((m = raw.match(/<img[^>]+src=["']([^"']+)["']/i))) { const u = pick(m[1]); if (u) return u; }
+  return '';
+}
 function parseRss(xml) {
   const items = [], re = /<item[\s>][\s\S]*?<\/item>|<entry[\s>][\s\S]*?<\/entry>/gi; let m;
   while ((m = re.exec(xml))) {
     const it = m[0]; let link = tag(it, 'link'); if (!link) { const lm = it.match(/<link[^>]*href="([^"]+)"/i); if (lm) link = lm[1]; }
     const src = tag(it, 'source'); let title = tag(it, 'title'); if (src && title.endsWith(' - ' + src)) title = title.slice(0, -(src.length + 3));
     const t = Date.parse(tag(it, 'pubDate') || tag(it, 'published') || tag(it, 'updated')) || Date.now();
-    if (title && link) items.push({ title: title.slice(0, 200), link: link.slice(0, 1000), src, t });
+    if (title && link) items.push({ title: title.slice(0, 200), link: link.slice(0, 1000), src, t, img: findImg(it) });
   }
   return items;
 }
@@ -153,7 +178,7 @@ async function analyze(n) {
 function publishNews(n, edits) {
   const d = Object.assign({}, n.draft, edits || {});
   const m = E.createMarket({ title: d.title, desc: d.desc, cat: d.cat, p: d.p, outcomes: d.outcomes, closeAt: d.closeAt, rules: d.rules, source: d.source,
-    featured: d.hot >= 8, auto: { kind: 'news', meta: { newsId: n.id } }, news: [{ t: n.t, title: n.title, link: n.link, src: n.src }] });
+    featured: d.hot >= 8, auto: { kind: 'news', meta: { newsId: n.id, img: n.img || '' } }, news: [{ t: n.t, title: n.title, link: n.link, src: n.src, img: n.img || '' }] });
   n.status = 'live'; n.mid = m.id; n.approvedAt = Date.now(); newsDirty = true;
   log('[上线] ' + m.title);
   return m;
@@ -171,7 +196,7 @@ async function newsCycle() {
           const h1 = hash(it.link), h2 = hash(normTitle(it.title));
           if (seen.has(h1) || seen.has(h2) || Date.now() - it.t > 2 * 864e5) continue;
           seen.add(h1); seen.add(h2);
-          N.news.unshift({ id: crypto.randomBytes(5).toString('hex'), t: it.t, cat: f.cat, top: !!f.top, title: it.title, link: it.link, src: it.src || f.name, status: 'queued',
+          N.news.unshift({ id: crypto.randomBytes(5).toString('hex'), t: it.t, cat: f.cat, top: !!f.top, title: it.title, link: it.link, src: it.src || f.name, img: it.img || '', status: 'queued',
             catWeight: ['加密货币', '体育', '电竞'].includes(f.cat) ? 2 : ['科技', '娱乐', '热点'].includes(f.cat) ? 1 : 0 });
           added++;
         }
@@ -241,9 +266,11 @@ const visible = (m) => !m.hidden;
 function siteUrl(req) { return (cfg.siteUrl || ('http://' + (req.headers.host || 'localhost'))).replace(/\/$/, ''); }
 const mUrl = (m) => `/m/${m.id}/${encodeURIComponent(m.slug)}`;
 
-function listMarkets({ cat, sort = 'hot', status = 'open', q, limit = 60, offset = 0 } = {}) {
+const CORE = ['加密货币', '体育', '电竞'];
+function listMarkets({ cat, group, sort = 'hot', status = 'open', q, limit = 60, offset = 0 } = {}) {
   let ms = Object.values(E.db.markets).filter(visible);
   if (status === 'open') ms = ms.filter((m) => m.status !== 'resolved'); else if (status === 'resolved') ms = ms.filter((m) => m.status === 'resolved');
+  if (group === 'news') ms = ms.filter((m) => !CORE.includes(m.cat));
   if (cat && cat !== '全部') ms = ms.filter((m) => m.cat === cat);
   if (q) { q = String(q).toLowerCase(); ms = ms.filter((m) => (m.title + m.outcomes.join(' ') + m.cat).toLowerCase().includes(q)); }
   const v24 = new Map(ms.map((m) => [m.id, E.vol24(m)]));
@@ -273,7 +300,7 @@ function newsList({ cat, limit = 60, hot } = {}) {
   // 同一事件多家媒体报道时只保留一条
   if (hot) L = L.slice().sort((a, b) => (b.score || 0) - (a.score || 0)); else L = L.slice().sort((a, b) => b.t - a.t);
   const out = [], keys = new Set();
-  for (const n of L) { const k = n.title.replace(/[\s\p{P}\p{S}]/gu, '').slice(0, 14); if (keys.has(k)) continue; keys.add(k); const m = n.mid && E.get(n.mid); out.push({ id: n.id, t: n.t, cat: n.cat, title: n.title, link: n.link, src: n.src, hot: Math.round(n.score || 0), mid: m && !m.hidden ? m.id : undefined, mslug: m ? m.slug : undefined }); if (out.length >= Math.min(200, +limit || 60)) break; }
+  for (const n of L) { const k = n.title.replace(/[\s\p{P}\p{S}]/gu, '').slice(0, 14); if (keys.has(k)) continue; keys.add(k); const m = n.mid && E.get(n.mid); out.push({ id: n.id, t: n.t, cat: n.cat, title: n.title, link: n.link, src: n.src, img: n.img || '', hot: Math.round(n.score || 0), mid: m && !m.hidden ? m.id : undefined, mslug: m ? m.slug : undefined }); if (out.length >= Math.min(200, +limit || 60)) break; }
   return out;
 }
 const pricesOut = () => COINS.map((c) => { const p = crypto$.prices[c.sym]; return p ? { sym: c.sym, name: c.name, price: p.price, chg: p.chg } : null; }).filter(Boolean);
@@ -312,7 +339,7 @@ function ssrCard(m) {
   return `<li><a href="${mUrl(m)}">${esc(m.title)}</a> <span>${esc(m.cat)}</span> <span>${top}</span></li>`;
 }
 function ssrHeader() {
-  return `<header><a href="/">${esc(cfg.siteName)}预测市场</a><nav>${['加密货币', '体育', '电竞', '科技', '经济', '娱乐', '热点'].map((c) => `<a href="/c/${encodeURIComponent(c)}">${c}</a>`).join(' ')} <a href="/news">新闻</a></nav></header>`;
+  return `<header><a href="/">${esc(cfg.siteName)}预测市场</a><nav>${['体育', '电竞', '加密货币'].map((c) => `<a href="/c/${encodeURIComponent(c)}">${c}</a>`).join(' ')} <a href="/news">新闻预测</a> <a href="/news/feed">新闻资讯</a></nav></header>`;
 }
 function pageHome(req) {
   const L = listMarkets({ limit: 60 });
@@ -348,7 +375,8 @@ function sitemap(req) {
   const base = siteUrl(req);
   const ms = Object.values(E.db.markets).filter((m) => visible(m) && (m.status !== 'resolved' || Date.now() - m.resolvedAt < 30 * 864e5) && !(m.auto && m.auto.kind === 'crypto' && m.auto.meta.period === 'hour' && m.status === 'resolved'));
   const urls = [`<url><loc>${base}/</loc><changefreq>hourly</changefreq><priority>1.0</priority></url>`]
-    .concat([''].concat(NEWS_CATS).map((c) => `<url><loc>${base}/news${c ? '/' + encodeURIComponent(c) : ''}</loc><changefreq>hourly</changefreq><priority>0.6</priority></url>`))
+    .concat([`<url><loc>${base}/news</loc><changefreq>hourly</changefreq><priority>0.8</priority></url>`])
+    .concat([''].concat(NEWS_CATS).map((c) => `<url><loc>${base}/news/feed${c ? '/' + encodeURIComponent(c) : ''}</loc><changefreq>hourly</changefreq><priority>0.6</priority></url>`))
     .concat(CATS.map((c) => `<url><loc>${base}/c/${encodeURIComponent(c)}</loc><changefreq>hourly</changefreq><priority>0.8</priority></url>`))
     .concat(ms.map((m) => `<url><loc>${base}${esc(mUrl(m))}</loc><lastmod>${new Date(m.resolvedAt || Date.now()).toISOString().slice(0, 10)}</lastmod><changefreq>${m.status === 'resolved' ? 'monthly' : 'hourly'}</changefreq><priority>${m.featured ? 0.9 : 0.7}</priority></url>`));
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`;
@@ -383,11 +411,16 @@ const server = http.createServer(async (req, res) => {
       let mm;
       if ((mm = p.match(/^\/c\/([^/]+)\/?$/))) return html(pageCat(req, mm[1]));
       if ((mm = p.match(/^\/m\/([a-z0-9]+)(?:\/.*)?$/i))) { const m = E.get(mm[1]); if (m && visible(m)) return html(pageMarket(req, m)); return send(res, 404, layout(req, { title: '找不到这个市场', body: '<div class="ssr"><h1>找不到这个市场</h1><a href="/">返回首页</a></div>', init: { route: '404' } }), 'text/html; charset=utf-8'); }
-      if ((mm = p.match(/^\/news(?:\/([^/]+))?\/?$/))) {
+      if ((mm = p.match(/^\/news\/feed(?:\/([^/]+))?\/?$/))) {
         const cat = mm[1] || '';
         const L = newsList({ cat, limit: 80 });
-        const body = `<div class="ssr">${ssrHeader()}<main><h1>${esc(cat || '全球')}热点新闻</h1><ul>${L.map((n) => `<li><a href="${esc(n.link)}" rel="nofollow noopener" target="_blank">${esc(n.title)}</a> <span>${esc(n.src)}</span></li>`).join('')}</ul></main></div>`;
-        return html(layout(req, { title: `${cat || '全球'}热点新闻`, desc: `实时汇总${cat || '全球'}热门新闻，以及由新闻生成的预测题，看看大家怎么预测接下来会发生什么。`, canonical: '/news' + (cat ? '/' + encodeURIComponent(cat) : ''), body, init: { route: 'news', cat } }));
+        const body = `<div class="ssr">${ssrHeader()}<main><h1>${esc(cat || '全球')}新闻资讯</h1><ul>${L.map((n) => `<li><a href="${esc(n.link)}" rel="nofollow noopener" target="_blank">${esc(n.title)}</a> <span>${esc(n.src)}</span></li>`).join('')}</ul></main></div>`;
+        return html(layout(req, { title: `${cat || '全球'}新闻资讯`, desc: `实时汇总${cat || '全球'}热门新闻资讯，配图与热度榜，每 15 分钟更新。`, canonical: '/news/feed' + (cat ? '/' + encodeURIComponent(cat) : ''), body, init: { route: 'feed', cat } }));
+      }
+      if (p === '/news' || p === '/news/') {
+        const L = listMarkets({ group: 'news', limit: 100 });
+        const body = `<div class="ssr">${ssrHeader()}<main><h1>新闻预测：热点事件接下来会怎样？</h1><ul>${L.items.map(ssrCard).join('')}</ul></main></div>`;
+        return html(layout(req, { title: '新闻预测', desc: `根据全球热点新闻生成的预测题：科技、经济、娱乐、国际。当前共有 ${L.total} 个进行中的预测。`, canonical: '/news', body, init: { route: 'newsm' } }));
       }
       if (['/portfolio', '/leaders', '/activity', '/wallet', '/about'].includes(p)) return send(res, 200, layout(req, { title: { '/portfolio': '我的持仓', '/leaders': '排行榜', '/activity': '实时动态', '/wallet': '我的钱包', '/about': '关于与规则' }[p], canonical: p, body: '<div class="ssr"></div>', init: { route: p.slice(1) } }).replace('<meta name="robots" content="index,follow,max-image-preview:large">', p === '/about' || p === '/leaders' ? '<meta name="robots" content="index,follow">' : '<meta name="robots" content="noindex">'), 'text/html; charset=utf-8');
       return send(res, 404, layout(req, { title: '页面不存在', body: '<div class="ssr"><h1>页面不存在</h1><a href="/">返回首页</a></div>', init: { route: '404' } }), 'text/html; charset=utf-8');
