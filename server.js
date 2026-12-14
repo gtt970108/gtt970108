@@ -67,6 +67,7 @@ const CATS = ['加密货币', '体育', '电竞', '科技', '经济', '娱乐', 
 const NEWS_FILE = path.join(DATA, 'news.json');
 let N = { news: [], seen: [] };
 try { Object.assign(N, JSON.parse(fs.readFileSync(NEWS_FILE, 'utf8'))); } catch (e) { /* 首次 */ }
+for (const n of N.news) delete n._g;
 const seen = new Set(N.seen);
 let newsDirty = false;
 setInterval(() => { if (!newsDirty) return; newsDirty = false; N.seen = [...seen].slice(-8000); N.news = N.news.slice(0, 600); try { fs.writeFileSync(NEWS_FILE + '.tmp', JSON.stringify(N)); fs.renameSync(NEWS_FILE + '.tmp', NEWS_FILE); } catch (e) { log('[保存新闻失败] ' + e.message); } }, 3000).unref();
@@ -425,7 +426,7 @@ const server = http.createServer(async (req, res) => {
             logs: logs.slice(0, 60)
           });
         }
-        if (parts[0] === 'news' && req.method === 'GET') return send(res, 200, N.news.slice(0, 200).map((n) => ({ id: n.id, t: n.t, cat: n.cat, title: n.title, link: n.link, src: n.src, status: n.status, reject: n.reject, draft: n.draft, mid: n.mid, score: n.score })));
+        if (parts[0] === 'news' && req.method === 'GET') return send(res, 200, N.news.filter((n) => n.status === 'drafted').concat(N.news.filter((n) => n.status !== 'drafted').slice(0, 200)).map((n) => ({ id: n.id, t: n.t, cat: n.cat, title: n.title, link: n.link, src: n.src, status: n.status, reject: n.reject, draft: n.draft, mid: n.mid, score: n.score })));
         if (parts[0] === 'news' && parts[2]) {
           const n = N.news.find((x) => x.id === parts[1]); if (!n) throw new Error('找不到这条新闻');
           if (parts[2] === 'approve') { if (n.status !== 'drafted') throw new Error('当前状态不能上线'); const ed = body || {}; if (ed.closeAt && !(ed.closeAt > Date.now() + 60e3)) throw new Error('截止时间必须在未来'); const m = publishNews(n, ed); return send(res, 200, { ok: true, id: m.id }); }

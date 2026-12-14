@@ -256,9 +256,10 @@ class Esports {
 function bigrams(s) { s = s.replace(/[\s\p{P}\p{S}]/gu, '').toLowerCase(); const g = new Set(); for (let i = 0; i < s.length - 1; i++) g.add(s.slice(i, i + 2)); return g; }
 function similar(a, b) { let n = 0; for (const x of a) if (b.has(x)) n++; return n / Math.max(1, Math.min(a.size, b.size)); }
 // 热度 = 24 小时内有多少条相似标题（不同媒体报道同一件事）+ 头条加分 + 时效
+const GRAMS = new WeakMap(); // 不写进 news.json，避免重启后缓存变成普通对象
 function hotScore(item, pool) {
   const g = bigrams(item.title); let n = 0;
-  for (const o of pool) if (o !== item && similar(g, o._g || (o._g = bigrams(o.title))) >= 0.45) n++;
+  for (const o of pool) { if (o === item) continue; let og = GRAMS.get(o); if (!og) { og = bigrams(o.title); GRAMS.set(o, og); } if (similar(g, og) >= 0.45) n++; }
   const ageH = (now() - item.t) / HOUR;
   return n * 3 + (item.top ? 4 : 0) + Math.max(0, 6 - ageH) * 0.5 + (item.catWeight || 0);
 }
