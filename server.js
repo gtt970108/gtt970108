@@ -130,8 +130,10 @@ const SYSTEM_PROMPT = `你是预测市场的出题编辑。根据一条新闻，
 2. 揭晓时间在 1 小时到 90 天之内。
 3. 禁止涉及：死亡、伤亡、灾难、暴力、犯罪、战争、军事、疾病、自杀、未成年人、个人隐私与感情、选举与政治人物。
 4. 不出能被单个当事人随意决定结果的题。
-5. 结算规则写清楚：以哪个公开来源、哪个时间点为准，什么情况算“是”或某个选项。
-6. 简体中文。二元题题目 40 字以内、以“吗？”结尾；多选题以“？”结尾，选项 2–6 个且互斥、覆盖全部情况（必要时加“其他”）。
+5. 结果不确定、波动大恰恰适合出题。价格类可以出“某日某时价格是否高于某个价位”；比赛可以出“谁会赢”；发布会、数据公布、票房、榜单都可以。只要截止后能用公开数据核实即可。
+6. 新闻本身已经是结果时，可以改为预测它的下一步（例如下一场比赛、下个月的数据）。
+7. 结算规则写清楚：以哪个公开来源、哪个时间点为准，什么情况算“是”或某个选项。
+8. 简体中文。二元题题目 40 字以内、以“吗？”结尾；多选题以“？”结尾，选项 2–6 个且互斥、覆盖全部情况（必要时加“其他”）。
 输出格式：
 {"suitable":true或false,"reason":"不适合时写原因","title":"题目","type":"binary或multi","outcomes":["是","否"]或多选项,"probs":[与选项对应的初始概率，和为1],"close_at":"截止时间，ISO8601 带时区","rules":"结算规则","source":"结算来源","risk":"低、中或高"}`;
 
@@ -226,12 +228,12 @@ async function cycle() {
     }
     fresh.sort((a, b) => b.t - a.t);
     // 之前因为没配 Key、余额不足等原因失败的新闻（24 小时内），重新排队分析
-    const retry = db.news.filter((n) => n.retry && n.status === 'rejected' && Date.now() - n.t < 864e5).slice(0, cfg.maxAnalyzePerCycle);
+    const retry = db.news.filter((n) => (n.retry || n.reject === '本轮分析名额已满，跳过') && n.status === 'rejected' && Date.now() - n.t < 864e5).sort((a, b) => b.t - a.t).slice(0, cfg.maxAnalyzePerCycle);
     db.news.unshift(...fresh);
     save();
     console.log(`[抓取] 新增 ${fresh.length} 条`);
     const queue = fresh.slice(0, cfg.maxAnalyzePerCycle);
-    for (const n of fresh.slice(cfg.maxAnalyzePerCycle)) { n.status = 'rejected'; n.reject = '本轮分析名额已满，跳过'; }
+    for (const n of fresh.slice(cfg.maxAnalyzePerCycle)) { n.status = 'rejected'; n.reject = '排队中，等待后续轮次分析'; n.retry = true; }
     if (cfg.llm.apiKey) for (const n of retry) { if (queue.length >= cfg.maxAnalyzePerCycle) break; n.status = 'analyzing'; n.retry = false; delete n.reject; queue.push(n); }
     for (const n of queue) { await analyze(n); save(); }
   } finally {
