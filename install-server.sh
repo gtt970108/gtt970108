@@ -162,6 +162,21 @@ if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
   ufw allow "$PUBLIC_PORT/tcp" >/dev/null && echo "    防火墙已放行 $PUBLIC_PORT"
 fi
 
+# 以后升级只需输入：pmup
+cat > /usr/local/bin/pmup <<'PMUP'
+#!/bin/bash
+set -e
+D=$(mktemp -d)
+cd "$D"
+curl -fsSL -o p.tgz https://github.com/gtt970108/gtt970108/archive/refs/heads/prediction-market.tar.gz
+tar xzf p.tgz
+cd gtt970108-prediction-market
+bash install-server.sh "$@"
+cd /
+rm -rf "$D"
+PMUP
+chmod 755 /usr/local/bin/pmup
+
 sleep 2
 IP=$(curl -s -4 --max-time 5 https://api.ipify.org || hostname -I | awk '{print $1}')
 TOKEN=$(grep -o '"adminToken": *"[^"]*"' "$APP/config.json" | sed 's/.*"\([^"]*\)"$/\1/')

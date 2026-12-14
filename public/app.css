@@ -359,3 +359,18 @@ a.card,.mcard{color:inherit}
 .trade .seg2{display:flex;gap:8px}
 .mini-chart{display:block;width:100%;height:46px}
 @media (max-width:860px){.foot2{padding-bottom:100px}.welcome{padding:14px 16px}}
+
+.thumb{position:relative;display:inline-block;flex:none;border-radius:12px;overflow:hidden}
+.thumb .art{position:absolute;inset:0;width:100%!important;height:100%!important}
+.thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff;padding:14%;box-sizing:border-box}
+.tlogo{object-fit:contain;vertical-align:-4px;margin:0 6px;flex:none}
+.vs .team{display:flex;align-items:center}.vs .team.r{justify-content:flex-end}
+.out .nm{display:block}.out .nm .tlogo{margin:0 6px 0 0}
+.match{display:flex;align-items:center;justify-content:space-around;gap:12px;margin-top:14px;padding:18px 12px;border-radius:14px;background:linear-gradient(135deg,var(--bg),var(--card));border:1px solid var(--line)}
+.match .tm{display:flex;flex-direction:column;align-items:center;gap:8px;flex:1;min-width:0;text-align:center}
+.match .tm b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.match .tm .tlogo{margin:0;width:56px;height:56px}
+.match .tph{width:56px;height:56px;border-radius:50%;background:var(--accent-bg);color:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:22px}
+.match .mid{text-align:center;color:var(--muted)}.match .vsb{font-size:22px;font-weight:800;color:var(--text);letter-spacing:2px}
+.match .sc{font-size:28px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums}
+.price .tlogo{margin:0}

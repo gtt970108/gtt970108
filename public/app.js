@@ -47,6 +47,13 @@ function art(cat, size = 44) {
   const a = ART[cat] || ART['其他'], g = 'ag' + (artN++);
   return `<span class="art" style="width:${size}px;height:${size}px"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="${g}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a[0]}"/><stop offset="1" stop-color="${a[1]}"/></linearGradient></defs><rect width="100" height="100" fill="url(#${g})"/><circle cx="88" cy="12" r="26" fill="#fff" opacity=".08"/>${a[2]}</svg></span>`;
 }
+const COINIMG = (sym) => `https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/svg/color/${String(sym).toLowerCase()}.svg`;
+function thumb(m, size = 44) {
+  const src = m.sym ? COINIMG(m.sym) : m.emblem || (m.logos && m.logos[0]) || '';
+  if (!src) return art(m.cat, size);
+  return `<span class="thumb" style="width:${size}px;height:${size}px">${art(m.cat, size)}<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>`;
+}
+const logo = (src, size = 20) => src ? `<img class="tlogo" src="${esc(src)}" alt="" width="${size}" height="${size}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
 const avatar = (name, size = 26) => { let h = 0; for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) % 360; return `<span class="avatar" style="width:${size}px;height:${size}px;background:hsl(${h} 60% 52%)">${esc(String(name).slice(0, 1))}</span>`; };
 
 /* ---------- 接口 ---------- */
@@ -172,7 +179,7 @@ function card(m) {
       ${open ? `<div class="cta"><button class="by" data-buy="${m.id}:0">买 是 <span data-c="${m.id}:0">${cents(p[0])}</span></button><button class="bn" data-buy="${m.id}:1">买 否 <span data-c="${m.id}:1">${cents(p[1])}</span></button></div>` : ''}`;
   } else if (m.outcomes.length <= 3 && (m.auto === 'football' || m.auto === 'esports')) {
     const L = m.outcomes;
-    body = `<div class="vs"><span class="team">${esc(L[0].replace(/ 胜$/, ''))}</span>${m.live && m.live.score ? `<span class="sc">${esc(m.live.score)}</span>` : '<span class="muted small">VS</span>'}<span class="team r">${esc(L[L.length - 1].replace(/ 胜$/, ''))}</span></div>
+    body = `<div class="vs"><span class="team">${logo(m.logos && m.logos[0])}${esc(L[0].replace(/ 胜$/, ''))}</span>${m.live && m.live.score ? `<span class="sc">${esc(m.live.score)}</span>` : '<span class="muted small">VS</span>'}<span class="team r">${esc(L[L.length - 1].replace(/ 胜$/, ''))}${logo(m.logos && m.logos[1])}</span></div>
       <div class="cta">${L.map((o, i) => `<button class="${i === 0 ? 'by' : i === L.length - 1 ? 'bn' : ''}" ${open ? `data-buy="${m.id}:${i}"` : 'disabled'} style="${i > 0 && i < L.length - 1 ? 'background:var(--bg)' : ''}">${i === 0 ? '主' : i === L.length - 1 ? (L.length === 3 ? '客' : '') : '平'} <span data-c="${m.id}:${i}">${pct(p[i])}</span></button>`).join('')}</div>`;
   } else {
     const top = p.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 3);
@@ -182,7 +189,7 @@ function card(m) {
   const live = m.auto === 'crypto' && m.live ? `<span class="small muted">现价 $${fmtPrice(m.live.price)}</span>` : '';
   return `<a class="card mcard" href="${mUrl(m)}" data-link data-mid="${m.id}">
     <div class="mc-top"><span class="chips"><span class="chip">${esc(m.cat)}</span>${statusChip(m)}</span>${live}</div>
-    <div class="mc-head">${art(m.cat, 44)}<div class="mc-title">${esc(m.title)}</div></div>${body}
+    <div class="mc-head">${thumb(m, 44)}<div class="mc-title">${esc(m.title)}</div></div>${body}
     <div class="mc-foot"><span>交易量 ${fmt(m.volume)} · ${m.holders} 人持有</span><span>${m.status === 'resolved' ? '已结算' : left(m.closeAt)}</span></div></a>`;
 }
 function chartSVG(hist, outcomes, type, W, H, range) {
@@ -239,7 +246,7 @@ async function loadGrid() {
 }
 function renderPrices(ps) {
   const el = $('#prices'); if (!el || !ps) return;
-  el.innerHTML = ps.map((x) => `<a class="price" href="/c/${encodeURIComponent('加密货币')}" data-link data-sym="${x.sym}"><span class="sym">${x.sym}</span><b>$${fmtPrice(x.price)}</b><span class="${x.chg >= 0 ? 'up' : 'down'}">${x.chg >= 0 ? '+' : ''}${x.chg}%</span></a>`).join('');
+  el.innerHTML = ps.map((x) => `<a class="price" href="/c/${encodeURIComponent('加密货币')}" data-link data-sym="${x.sym}">${logo(COINIMG(x.sym), 20)}<span class="sym">${x.sym}</span><b>$${fmtPrice(x.price)}</b><span class="${x.chg >= 0 ? 'up' : 'down'}">${x.chg >= 0 ? '+' : ''}${x.chg}%</span></a>`).join('');
 }
 function renderTicker(tr) {
   const el = $('#tick'); if (!el || !tr || !tr.length) return;
@@ -247,7 +254,7 @@ function renderTicker(tr) {
 }
 function renderSide(h) {
   const el = $('#hside'); if (!el) return;
-  const item = (m, right) => `<a class="si" href="${mUrl(m)}" data-link>${art(m.cat, 36)}<div class="t">${esc(m.title)}</div><div>${right}</div></a>`;
+  const item = (m, right) => `<a class="si" href="${mUrl(m)}" data-link>${thumb(m, 36)}<div class="t">${esc(m.title)}</div><div>${right}</div></a>`;
   el.innerHTML = `<div class="card pad side-list"><h3>📈 24小时涨跌榜</h3>${h.movers.map((m) => item(m, `<b class="num">${pct(m.p[m.lead])}</b><small class="${m.chg >= 0 ? 'up' : 'down'}">${m.chg >= 0 ? '▲' : '▼'}${(Math.abs(m.chg) * 100).toFixed(1)}%</small>`)).join('') || '<div class="muted small">暂无</div>'}</div>
     <div class="card pad side-list"><h3>⏰ 即将截止</h3>${h.closing.map((m) => item(m, `<b class="num">${pct(m.p[m.lead])}</b><small class="muted">${left(m.closeAt)}</small>`)).join('')}</div>
     <div class="card pad side-list"><h3>✨ 新上线</h3>${h.fresh.map((m) => item(m, `<small class="muted">${ago(m.createdAt)}</small>`)).join('')}</div>`;
@@ -279,9 +286,9 @@ async function viewMarket(app) {
   <div class="mgrid"><div class="mleft">
     <div class="card pad c-main">
       <div class="chips">${statusChip(m)}${liveBadge(m)}</div>
-      <div class="mc-head" style="margin-top:10px">${art(m.cat, 56)}<h1 style="margin:0">${esc(m.title)}</h1></div>
+      <div class="mc-head" style="margin-top:10px">${thumb(m, 56)}<h1 style="margin:0">${esc(m.title)}</h1></div>
       ${m.desc ? `<p class="muted" style="margin:10px 0 0">${esc(m.desc)}</p>` : ''}
-      <div id="mv-live"></div><div id="mv-head"></div><div class="dstats" id="mv-dstats"></div>
+      ${m.logos ? matchBanner(m) : ''}<div id="mv-live"></div><div id="mv-head"></div><div class="dstats" id="mv-dstats"></div>
       <div class="ranges" style="margin-top:12px">${[['1h', '1小时'], ['1d', '1天'], ['1w', '1周'], ['all', '全部']].map(([k, t]) => `<button data-range="${k}" class="${UI.range === k ? 'on' : ''}">${t}</button>`).join('')}</div>
       <div class="chart" id="mv-chart"></div>
     </div>
@@ -301,6 +308,12 @@ async function viewMarket(app) {
   $('#mv-trade').innerHTML = tradeHTML();
   liveMarket();
 }
+function matchBanner(m) {
+  const L = m.outcomes, A = L[0].replace(/ 胜$/, ''), B = L[L.length - 1].replace(/ 胜$/, '');
+  return `<div class="match"><div class="tm">${logo(m.logos[0], 56) || `<span class="tph">${esc(A.slice(0, 1))}</span>`}<b>${esc(A)}</b></div>
+    <div class="mid">${m.live && m.live.score ? `<div class="sc">${esc(m.live.score)}</div><small>${esc(m.live.status)}</small>` : `<div class="vsb">VS</div><small>${dstr(m.closeAt)}</small>`}</div>
+    <div class="tm">${logo(m.logos[1], 56) || `<span class="tph">${esc(B.slice(0, 1))}</span>`}<b>${esc(B)}</b></div></div>`;
+}
 function liveMarket() {
   const m = CUR; if (!m || !$('#mv-head')) return;
   const p = m.p;
@@ -309,7 +322,7 @@ function liveMarket() {
   } else {
     const open = m.status === 'open' && m.closeAt > now();
     $('#mv-head').innerHTML = `<div class="outs">${m.outcomes.map((o, i) => `<div class="out"><span class="dot" style="background:${COLORS[i % 8]}"></span>
-      <div class="nm">${esc(o)}<div class="bar" style="margin-top:5px;background:var(--bg)"><div style="width:${p[i] * 100}%;background:${COLORS[i % 8]}"></div></div></div>
+      <div class="nm">${m.logos ? logo(i === 0 ? m.logos[0] : i === m.outcomes.length - 1 ? m.logos[1] : '', 18) : ''}${esc(o)}<div class="bar" style="margin-top:5px;background:var(--bg)"><div style="width:${p[i] * 100}%;background:${COLORS[i % 8]}"></div></div></div>
       <span class="pc num">${pct(p[i])}</span>${open ? `<button data-side="${i}" class="${UI.sel === i ? 'on' : ''}">${cents(p[i])}</button>` : ''}</div>`).join('')}</div>`;
   }
   const L = m.live, meta = m.meta || {};

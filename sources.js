@@ -175,11 +175,12 @@ class Football {
             featured: ['CL', 'PL', 'WC', 'EC'].includes(x.competition.code),
             desc: `${comp}${x.matchday ? ' 第 ' + x.matchday + ' 轮' : ''}，${home} 主场迎战 ${away}，开球时间 ${bjLabel(ko)}（北京时间）。开球后停止交易。`,
             rules: '以 90 分钟常规时间（含伤停补时，不含加时赛和点球）的比分为准。比赛延期超过 48 小时或取消，按成本退款。',
-            source: 'football-data.org 官方赛果', auto: { kind: 'football', meta: { mid: x.id, comp, home, away } }
+            source: 'football-data.org 官方赛果', auto: { kind: 'football', meta: { mid: x.id, comp, home, away, logos: [x.homeTeam.crest || '', x.awayTeam.crest || ''], emblem: (x.competition && x.competition.emblem) || '' } }
           });
           made++;
           continue;
         }
+        if (m.auto.meta && !m.auto.meta.logos) { m.auto.meta.logos = [x.homeTeam.crest || '', x.awayTeam.crest || '']; m.auto.meta.emblem = (x.competition && x.competition.emblem) || ''; this.e.touch(); }
         if (m.status === 'resolved') continue;
         const ft = (x.score && (x.score.regularTime || x.score.fullTime)) || {};
         if (['IN_PLAY', 'PAUSED'].includes(x.status)) { m.auto.live = { score: `${ft.home ?? 0} - ${ft.away ?? 0}`, status: '进行中' }; if (m.status === 'open') this.e.close(m); }
@@ -225,7 +226,7 @@ class Esports {
           featured: tier === 's',
           desc: `${game} ${league}${x.number_of_games ? '，BO' + x.number_of_games : ''}。比赛开始时间 ${bjLabel(begin)}（北京时间），开赛后停止交易。`,
           rules: '以赛事官方公布的整场比赛胜者为准。比赛取消、弃权未进行或延期超过 48 小时，按成本退款。',
-          source: 'PandaScore 赛事数据', auto: { kind: 'esports', meta: { id: x.id, A: A.id, B: B.id, game, league } }
+          source: 'PandaScore 赛事数据', auto: { kind: 'esports', meta: { id: x.id, A: A.id, B: B.id, game, league, logos: [A.image_url || '', B.image_url || ''], emblem: (x.league && x.league.image_url) || '' } }
         });
         made++;
       }
