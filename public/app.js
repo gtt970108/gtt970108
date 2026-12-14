@@ -16,7 +16,7 @@ const NEWS_CATS = ['热点', '国际', '科技', '经济', '娱乐', '体育', '
 const fmt = (n) => { n = +n || 0; const a = Math.abs(n); if (a >= 1e8) return (n / 1e8).toFixed(1) + '亿'; if (a >= 1e4) return (n / 1e4).toFixed(1) + '万'; return n.toLocaleString('zh-CN', { maximumFractionDigits: a < 100 ? 1 : 0 }); };
 const fmtInt = (n) => Math.round(n).toLocaleString('zh-CN');
 const pct = (p) => { const v = p * 100; return (v > 0 && v < 1 ? '<1' : v > 99 && v < 100 ? '>99' : Math.round(v)) + '%'; };
-const cents = (p) => { const v = p * 100; return (v < 10 ? v.toFixed(1) : Math.round(v)) + '¢'; };
+const cents = (p) => { const v = p * 100; return v < 1 ? '<1¢' : v > 99 ? '>99¢' : (v < 10 ? v.toFixed(1) : Math.round(v)) + '¢'; };
 const signed = (n) => (n >= 0 ? '+' : '') + fmt(n);
 const fmtPrice = (x) => (x >= 100 ? Math.round(x).toLocaleString('en-US') : x >= 1 ? x.toFixed(2) : x.toFixed(4));
 const ago = (t) => { const s = (now() - t) / 1e3; if (s < 60) return '刚刚'; if (s < 3600) return Math.floor(s / 60) + ' 分钟前'; if (s < 86400) return Math.floor(s / 3600) + ' 小时前'; return Math.floor(s / 86400) + ' 天前'; };
