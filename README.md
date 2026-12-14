@@ -1,41 +1,20 @@
-# 预测市场（知几）
+# 知几 · 预测市场（虚拟积分版）
 
-> 这是预测市场项目，与 rstart 网站无关，二者分开部署、互不影响。
+> 本分支只放预测市场，与 rstart / rstart 盲盒无关。全站使用虚拟积分：不可充值、提现或兑换。
 
-与 rstart 同一台服务器时，请用 `bash install-server.sh`（独立目录 /opt/prediction-market、独立服务 prediction-market、对外端口 8080）。
-单独的新服务器可以用 `bash install.sh`。
+## 功能
+- 前台：首页（推荐轮播、实时行情、成交滚动、涨跌榜、即将截止、新上线）、分类页、市场详情（走势图、订单簿、持有人、讨论、相关新闻、规则）、买入/卖出、持仓、钱包与签到、排行榜、实时动态。手机与电脑自适应，SSE 实时推送。
+- 自动出题：
+  - 加密货币：币安公开行情（备用 OKX），每小时 / 每天 20:00 / 每周日 20:00 自动开盘并自动结算。
+  - 足球：football-data.org（免费 Key），赛前 48 小时内开盘，赛果自动结算。
+  - 电竞：PandaScore（免费 Key），顶级赛事自动开盘与结算。
+  - 热点新闻：Google 新闻 RSS 按热度排序，交给 AI 出题，后台审核后上线。
+- SEO：每个市场服务端渲染的独立网址 `/m/<id>/<标题>`、分类页 `/c/<分类>`、`sitemap.xml`、`robots.txt`、Open Graph、JSON-LD（含 SportsEvent）。
+- 后台：`/admin`（管理员口令登录，不在前台出现）——概览、AI 出题审核与修改、市场管理（结算/停止/推荐/隐藏）、手动出题、数据源 Key 与设置。
 
+## 安装 / 升级
 ```
-知几预测市场 · 服务器部署包
-
-包含：
-  server.js        服务端（抓新闻、AI 出题、审核接口、网站页面），无需安装额外依赖
-  public/index.html 网站页面
-  install.sh       一键安装脚本（Ubuntu 22.04 / 24.04）
-
-安装：
-  1. 把 zhiji-deploy.zip 上传到服务器 /root/
-  2. 执行：
-       apt-get install -y unzip
-       cd /root && unzip -o zhiji-deploy.zip && cd zhiji && bash install.sh
-  3. 安装完成后屏幕会显示网站地址和管理员口令
-
-常用命令：
-  systemctl status zhiji      查看运行状态
-  journalctl -u zhiji -f      查看实时日志
-  nano /opt/zhiji/config.json 修改配置（填 AI Key、调整抓取频率、新闻源、敏感词）
-  systemctl restart zhiji     修改配置后重启生效
-
-配置项（/opt/zhiji/config.json）：
-  llm.apiKey          大模型 API Key（默认 DeepSeek）
-  llm.baseUrl/model   换别家兼容 OpenAI 格式的接口时修改
-  fetchIntervalMin    抓取间隔（分钟）
-  maxAnalyzePerCycle  每轮最多交给 AI 分析几条，用来控制费用
-  autoApproveLow      低风险题是否自动上线
-  feeds               新闻源列表 [{ "name": "...", "cat": "科技", "url": "RSS 地址" }]
-  blacklist           敏感词列表，命中即过滤
-
-说明：
-  - 只保存和显示新闻标题、来源与原文链接，不转载正文。
-  - 当前版本题目全站同步；交易使用虚拟积分，暂存于各用户浏览器。
+bash install-server.sh gemini hex-<Key的十六进制>     # 首次
+bash install-server.sh                                 # 升级，保留配置和数据
 ```
+程序目录 `/opt/prediction-market`，服务名 `prediction-market`，对外端口 8080。卸载：`bash uninstall-server.sh`。

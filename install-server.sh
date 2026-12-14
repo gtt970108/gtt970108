@@ -59,8 +59,10 @@ if [ -n "$HEXKEY" ]; then ARGKEY=$(node -e 'process.stdout.write(Buffer.from(pro
 
 echo "==> 3/6 复制程序到 $APP"
 mkdir -p "$APP/data" "$APP/public"
-cp "$SRC/server.js" "$APP/server.js"
-cp "$SRC/public/index.html" "$APP/public/index.html"
+[ -f "$APP/data/news.json" ] && [ ! -f "$APP/data/news.v1.bak" ] && cp "$APP/data/news.json" "$APP/data/news.v1.bak"
+cp "$SRC/server.js" "$SRC/engine.js" "$SRC/sources.js" "$APP/"
+rm -f "$APP/public/index.html"
+cp "$SRC/public/app.js" "$SRC/public/app.css" "$SRC/public/admin.html" "$SRC/public/favicon.svg" "$APP/public/"
 
 echo "==> 4/6 生成配置（已存在则保留）"
 if [ ! -f "$APP/config.json" ]; then
@@ -135,6 +137,13 @@ server {
         proxy_set_header X-Real-IP \$remote_addr;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
     }
+    location /api/stream {
+        proxy_pass http://127.0.0.1:$INNER_PORT;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+    }
 }
 EOF
 ln -sf "/etc/nginx/sites-available/$SERVICE" "/etc/nginx/sites-enabled/$SERVICE"
@@ -159,6 +168,7 @@ TOKEN=$(grep -o '"adminToken": *"[^"]*"' "$APP/config.json" | sed 's/.*"\([^"]*\
 echo
 echo "========== 预测市场安装完成（与 rstart 独立）=========="
 echo "网站地址：   http://$IP:$PUBLIC_PORT"
+echo "运营后台：   http://$IP:$PUBLIC_PORT/admin"
 echo "管理员口令： $TOKEN"
 echo "运行状态：   systemctl status $SERVICE"
 echo "实时日志：   journalctl -u $SERVICE -f"

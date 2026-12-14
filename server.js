@@ -1,329 +1,474 @@
 'use strict';
 /*
- * 知几 · 新闻自动出题服务（零依赖，Node 18+）
- * - 定时抓取 RSS 新闻（只保存标题、来源、链接，不保存正文）
- * - 敏感词预过滤 → 调用大模型（OpenAI 兼容接口，默认 DeepSeek）判断能否出题并生成题目
- * - 管理员审核上线、结算
- * - 提供网站页面与 JSON 接口
+ * 知几预测市场 —— 服务端（零依赖，Node 18+）
+ * 前台：服务端渲染（SEO）+ 前端实时交互；后台：/admin（口令登录）
+ * 全站使用虚拟积分，不可充值、提现或兑换。
  */
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { Engine, probs } = require('./engine');
+const { Crypto, Football, Esports, hotScore, COINS, fmtPrice, bjLabel } = require('./sources');
 
 const ROOT = __dirname;
-const CFG_FILE = path.join(ROOT, 'config.json');
-const DATA_DIR = path.join(ROOT, 'data');
-const DATA_FILE = path.join(DATA_DIR, 'news.json');
-const PUBLIC = path.join(ROOT, 'public');
+const DATA = path.join(ROOT, 'data');
+const PUB = path.join(ROOT, 'public');
+fs.mkdirSync(DATA, { recursive: true });
 
+/* ---------------- 配置 ---------------- */
 const GN = (q) => 'https://news.google.com/rss/search?q=' + encodeURIComponent(q) + '&hl=zh-CN&gl=CN&ceid=CN:zh-Hans';
 const GT = (t) => 'https://news.google.com/rss/headlines/section/topic/' + t + '?hl=zh-CN&gl=CN&ceid=CN:zh-Hans';
-
 const DEFAULT_CFG = {
-  port: 3000,
-  host: '127.0.0.1',
-  adminToken: '',
-  fetchIntervalMin: 10,        // 每隔多少分钟抓一次
-  maxAnalyzePerCycle: 12,      // 每轮最多交给 AI 分析几条（控制费用）
-  maxItemsPerFeed: 8,          // 每个源每轮最多取几条新条目
-  autoApproveLow: false,       // 低风险题是否自动上线
+  port: 3000, host: '127.0.0.1', adminToken: '', siteName: '知几', siteUrl: '',
+  fetchIntervalMin: 10, maxAnalyzePerCycle: 5, autoApproveLow: false,
   llm: { baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash', apiKey: '' },
   feeds: [
-    { name: '科技新闻', cat: '科技', url: GT('TECHNOLOGY') },
-    { name: '体育新闻', cat: '体育', url: GT('SPORTS') },
-    { name: '财经新闻', cat: '经济', url: GT('BUSINESS') },
-    { name: '娱乐新闻', cat: '娱乐', url: GT('ENTERTAINMENT') },
-    { name: '加密货币', cat: '加密货币', url: GN('比特币 OR 以太坊') },
-    { name: '电竞', cat: '电竞', url: GN('电竞 比赛') }
+    { name: '热门头条', cat: '热点', url: 'https://news.google.com/rss?hl=zh-CN&gl=CN&ceid=CN:zh-Hans', top: true },
+    { name: '科技', cat: '科技', url: GT('TECHNOLOGY') },
+    { name: '体育', cat: '体育', url: GT('SPORTS') },
+    { name: '财经', cat: '经济', url: GT('BUSINESS') },
+    { name: '娱乐', cat: '娱乐', url: GT('ENTERTAINMENT') },
+    { name: '加密货币', cat: '加密货币', url: GN('比特币 OR 以太坊 OR 加密货币') },
+    { name: '电竞', cat: '电竞', url: GN('电竞 OR 英雄联盟 OR 无畏契约 OR CS2') }
   ],
-  // 命中即过滤，不交给 AI（省钱，也是强制规则）
-  blacklist: ['死亡', '身亡', '遇难', '伤亡', '受伤', '去世', '逝世', '丧生', '灾难', '地震', '洪水', '火灾', '爆炸', '袭击',
-    '枪击', '恐怖', '战争', '战事', '空袭', '导弹', '军事', '谋杀', '凶杀', '杀人', '犯罪', '逮捕', '强奸', '性侵', '自杀',
-    '自残', '吸毒', '儿童', '未成年', '学生', '疾病', '病毒', '疫情', '癌', '选举', '大选', '总统', '总理', '主席', '政府',
-    '政党', '抗议', '示威', '恋情', '出轨', '离婚', '隐私']
+  blacklist: ['死亡', '身亡', '遇难', '伤亡', '受伤', '去世', '逝世', '丧生', '灾难', '地震', '洪水', '火灾', '爆炸', '袭击', '枪击', '恐怖',
+    '战争', '战事', '空袭', '导弹', '军事', '谋杀', '凶杀', '杀人', '犯罪', '逮捕', '强奸', '性侵', '自杀', '自残', '吸毒', '儿童', '未成年',
+    '学生', '疾病', '病毒', '疫情', '癌', '选举', '大选', '总统', '总理', '主席', '政府', '政党', '抗议', '示威', '恋情', '出轨', '离婚', '隐私'],
+  crypto: true, footballKey: '', esportsKey: '', footballMax: 30, esportsMax: 30, esportsTier: 'top'
 };
-
+const CFG_FILE = path.join(ROOT, 'config.json');
 function loadCfg() {
   let user = {};
-  try { user = JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')); } catch (e) { /* 使用默认值 */ }
+  try { user = JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')); } catch (e) { /* 默认 */ }
   const c = Object.assign({}, DEFAULT_CFG, user);
   c.llm = Object.assign({}, DEFAULT_CFG.llm, user.llm || {});
-  // DeepSeek 需要关闭思考模式；其他服务商（如 Gemini）不认识这个参数，不能带
   if (!('extraBody' in (user.llm || {})) && /deepseek/.test(c.llm.baseUrl)) c.llm.extraBody = { thinking: { type: 'disabled' } };
-  if (!c.adminToken) {
-    c.adminToken = crypto.randomBytes(16).toString('hex');
-    console.warn('[提示] config.json 未设置 adminToken，本次启动临时口令：' + c.adminToken);
-  }
+  if (!c.adminToken) { c.adminToken = crypto.randomBytes(16).toString('hex'); console.warn('[提示] 未设置 adminToken，临时口令：' + c.adminToken); }
   return c;
 }
-function saveCfgPatch(patch) {
-  let user = {};
-  try { user = JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')); } catch (e) { /* 新建 */ }
-  Object.assign(user, patch);
-  fs.writeFileSync(CFG_FILE, JSON.stringify(user, null, 2));
+function saveCfg(patch) {
+  let user = {}; try { user = JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')); } catch (e) { /* 新建 */ }
+  Object.assign(user, patch); fs.writeFileSync(CFG_FILE, JSON.stringify(user, null, 2)); try { fs.chmodSync(CFG_FILE, 0o600); } catch (e) { /* 忽略 */ }
+  Object.assign(cfg, patch);
 }
-let cfg = loadCfg();
+const cfg = loadCfg();
 
-/* ---------------- 数据 ---------------- */
-let db = { news: [], seen: [] };
-try { db = Object.assign(db, JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) { /* 首次运行 */ }
-const seen = new Set(db.seen);
-let saveTimer = null;
-function save() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    try {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-      db.seen = [...seen].slice(-5000);
-      db.news = db.news.slice(0, 400);
-      const tmp = DATA_FILE + '.tmp';
-      fs.writeFileSync(tmp, JSON.stringify(db));
-      fs.renameSync(tmp, DATA_FILE);
-    } catch (e) { console.error('[保存失败]', e.message); }
-  }, 800);
-}
-const uid = () => crypto.randomBytes(5).toString('hex');
+const logs = [];
+function log(s) { const line = new Date(Date.now() + 8 * 3600e3).toISOString().slice(5, 19).replace('T', ' ') + ' ' + s; console.log(line); logs.unshift(line); if (logs.length > 200) logs.length = 200; }
+
+const E = new Engine(DATA);
+const crypto$ = new Crypto(E, log);
+const football = new Football(E, log);
+const esports = new Esports(E, log);
+const CATS = ['加密货币', '体育', '电竞', '科技', '经济', '娱乐', '热点', '天气', '社区', '其他'];
+
+/* ---------------- 新闻 → AI 出题 ---------------- */
+const NEWS_FILE = path.join(DATA, 'news.json');
+let N = { news: [], seen: [] };
+try { Object.assign(N, JSON.parse(fs.readFileSync(NEWS_FILE, 'utf8'))); } catch (e) { /* 首次 */ }
+const seen = new Set(N.seen);
+let newsDirty = false;
+setInterval(() => { if (!newsDirty) return; newsDirty = false; N.seen = [...seen].slice(-8000); N.news = N.news.slice(0, 600); try { fs.writeFileSync(NEWS_FILE + '.tmp', JSON.stringify(N)); fs.renameSync(NEWS_FILE + '.tmp', NEWS_FILE); } catch (e) { log('[保存新闻失败] ' + e.message); } }, 3000).unref();
 const hash = (s) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 16);
 const normTitle = (s) => s.replace(/[\s\p{P}\p{S}]/gu, '').toLowerCase().slice(0, 40);
-
-/* ---------------- RSS ---------------- */
 function decode(s) {
-  return String(s || '')
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
-    .replace(/&amp;/g, '&')
-    .trim();
+  return String(s || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&amp;/g, '&').trim();
 }
 const tag = (xml, name) => { const m = xml.match(new RegExp('<' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + name + '>', 'i')); return m ? decode(m[1]) : ''; };
 function parseRss(xml) {
-  const items = [];
-  const re = /<item[\s>][\s\S]*?<\/item>|<entry[\s>][\s\S]*?<\/entry>/gi;
-  let m;
+  const items = [], re = /<item[\s>][\s\S]*?<\/item>|<entry[\s>][\s\S]*?<\/entry>/gi; let m;
   while ((m = re.exec(xml))) {
-    const it = m[0];
-    let link = tag(it, 'link');
-    if (!link) { const lm = it.match(/<link[^>]*href="([^"]+)"/i); if (lm) link = lm[1]; }
-    const src = tag(it, 'source');
-    let title = tag(it, 'title');
-    if (src && title.endsWith(' - ' + src)) title = title.slice(0, -(src.length + 3));
-    const date = Date.parse(tag(it, 'pubDate') || tag(it, 'published') || tag(it, 'updated')) || Date.now();
-    if (title && link) items.push({ title: title.slice(0, 200), link: link.slice(0, 1000), src, t: date });
+    const it = m[0]; let link = tag(it, 'link'); if (!link) { const lm = it.match(/<link[^>]*href="([^"]+)"/i); if (lm) link = lm[1]; }
+    const src = tag(it, 'source'); let title = tag(it, 'title'); if (src && title.endsWith(' - ' + src)) title = title.slice(0, -(src.length + 3));
+    const t = Date.parse(tag(it, 'pubDate') || tag(it, 'published') || tag(it, 'updated')) || Date.now();
+    if (title && link) items.push({ title: title.slice(0, 200), link: link.slice(0, 1000), src, t });
   }
   return items;
 }
-async function fetchText(url) {
-  const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (zhiji-news-bot)' }, signal: AbortSignal.timeout(20000) });
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  return r.text();
-}
+const hitBlacklist = (text) => cfg.blacklist.find((w) => text.includes(w));
 
-/* ---------------- 过滤与 AI 出题 ---------------- */
-function hitBlacklist(text) { return cfg.blacklist.find((w) => text.includes(w)); }
-
-const SYSTEM_PROMPT = `你是预测市场的出题编辑。根据一条新闻，判断能否出一道“未来可验证”的预测题，只输出 JSON，不要输出其他文字。
+const SYSTEM_PROMPT = `你是一个中文预测市场网站的出题编辑，目标是出“大众关心、有话题性、能吸引搜索流量”的预测题。根据一条新闻，判断能否出一道未来可验证的预测题，只输出 JSON。
 出题要求：
-1. 必须是将来才揭晓、有明确判定标准的事件。结果已经发生、纯评论、无法公开核实的，不出题。
-2. 揭晓时间在 1 小时到 90 天之内。
-3. 禁止涉及：死亡、伤亡、灾难、暴力、犯罪、战争、军事、疾病、自杀、未成年人、个人隐私与感情、选举与政治人物。
-4. 不出能被单个当事人随意决定结果的题。
-5. 结果不确定、波动大恰恰适合出题。价格类可以出“某日某时价格是否高于某个价位”；比赛可以出“谁会赢”；发布会、数据公布、票房、榜单都可以。只要截止后能用公开数据核实即可。
-6. 新闻本身已经是结果时，可以改为预测它的下一步（例如下一场比赛、下个月的数据）。
-7. 结算规则写清楚：以哪个公开来源、哪个时间点为准，什么情况算“是”或某个选项。
-8. 简体中文。二元题题目 40 字以内、以“吗？”结尾；多选题以“？”结尾，选项 2–6 个且互斥、覆盖全部情况（必要时加“其他”）。
+1. 必须是将来才揭晓、有明确判定标准的事件；揭晓时间在 1 小时到 90 天之内，越快揭晓越好。
+2. 优先：热门人物/品牌/球队/游戏/币种、大家会讨论和搜索的话题。题目里写出关键名称（利于搜索），简洁有悬念，40 字以内。
+3. 结果不确定、波动大恰恰适合出题：价格可以出“某日某时是否高于某价位”；比赛出“谁会赢”；发布会、数据公布、票房、榜单、销量都可以。新闻本身已是结果时，可改为预测下一步。
+4. 禁止：死亡伤亡、灾难、暴力犯罪、战争军事、疾病、自杀、未成年人、个人隐私与感情、选举与政治人物；不出单个当事人能随意决定结果的题。
+5. 结算规则写清楚：以哪个公开来源、哪个时间点为准，什么情况算哪个选项。
+6. 二元题以“吗？”结尾，选项为["是","否"]；多选题选项 2–6 个、互斥且覆盖全部情况。
 输出格式：
-{"suitable":true或false,"reason":"不适合时写原因","title":"题目","type":"binary或multi","outcomes":["是","否"]或多选项,"probs":[与选项对应的初始概率，和为1],"close_at":"截止时间，ISO8601 带时区","rules":"结算规则","source":"结算来源","risk":"低、中或高"}`;
+{"suitable":true或false,"reason":"不适合时写原因","title":"题目","desc":"一两句话的背景介绍，适合做网页描述","category":"加密货币/体育/电竞/科技/经济/娱乐/热点 之一","type":"binary或multi","outcomes":["是","否"],"probs":[初始概率，和为1],"close_at":"截止时间 ISO8601 带时区","rules":"结算规则","source":"结算来源","risk":"低/中/高","hot":1到10的话题热度}`;
 
 async function askLLM(n) {
   const body = Object.assign({}, cfg.llm.extraBody || {}, {
-    model: cfg.llm.model,
-    temperature: 0.3,
-    response_format: { type: 'json_object' },
-    messages: [
-      { role: 'system', content: SYSTEM_PROMPT },
-      { role: 'user', content: `当前时间：${new Date().toISOString()}\n分类：${n.cat}\n新闻标题：${n.title}\n新闻来源：${n.src || '未知'}\n发布时间：${new Date(n.t).toISOString()}` }
-    ]
+    model: cfg.llm.model, temperature: 0.4, response_format: { type: 'json_object' },
+    messages: [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: `当前时间：${new Date().toISOString()}\n分类：${n.cat}\n新闻标题：${n.title}\n新闻来源：${n.src || '未知'}\n发布时间：${new Date(n.t).toISOString()}\n同类报道数量：${n.score ? Math.floor(n.score / 3) : 0}` }]
   });
-  const r = await fetch(cfg.llm.baseUrl.replace(/\/$/, '') + '/chat/completions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cfg.llm.apiKey },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(45000)
-  });
-  if (!r.ok) throw new Error('AI 接口返回 ' + r.status + ' ' + (await r.text()).slice(0, 200));
+  const r = await fetch(cfg.llm.baseUrl.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cfg.llm.apiKey }, body: JSON.stringify(body), signal: AbortSignal.timeout(45000) });
+  if (!r.ok) throw new Error('AI 接口返回 ' + r.status + ' ' + (await r.text()).slice(0, 160));
   const j = await r.json();
-  const txt = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-  const s = String(txt || '').replace(/^```(?:json)?|```$/g, '').trim();
+  const s = String((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '').replace(/^```(?:json)?|```$/g, '').trim();
   return JSON.parse(s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1));
 }
-
-function validate(n, a) {
+function validateDraft(a, n) {
   if (!a || a.suitable !== true) return { reject: 'AI 判断不适合出题：' + String((a && a.reason) || '无明确的未来可验证结果').slice(0, 80) };
-  const title = String(a.title || '').trim().slice(0, 80);
-  const rules = String(a.rules || '').trim().slice(0, 400);
-  const source = String(a.source || '').trim().slice(0, 80);
+  const title = String(a.title || '').trim().slice(0, 80), rules = String(a.rules || '').trim().slice(0, 500), source = String(a.source || '').trim().slice(0, 80);
   if (title.length < 6 || !rules || !source) return { reject: 'AI 返回的题目不完整' };
-  const bad = hitBlacklist(title + rules);
-  if (bad) return { reject: '题目命中禁止词：' + bad };
+  const bad = hitBlacklist(title + rules); if (bad) return { reject: '题目命中禁止词：' + bad };
   const closeAt = Date.parse(a.close_at);
-  const now = Date.now();
-  if (!(closeAt > now + 3600e3 && closeAt < now + 90 * 864e5)) return { reject: '截止时间不在 1 小时到 90 天之内' };
-  const risk = ['低', '中', '高'].includes(a.risk) ? a.risk : '中';
-  if (risk === '高') return { reject: 'AI 评估风险高' };
+  if (!(closeAt > Date.now() + 3600e3 && closeAt < Date.now() + 90 * 864e5)) return { reject: '截止时间不在 1 小时到 90 天之内' };
+  const risk = ['低', '中', '高'].includes(a.risk) ? a.risk : '中'; if (risk === '高') return { reject: 'AI 评估风险高' };
+  const cat = CATS.includes(a.category) ? a.category : n.cat;
   const clamp = (x) => Math.min(0.97, Math.max(0.03, Number(x) || 0));
+  const base = { title, desc: String(a.desc || '').slice(0, 200), cat, closeAt, rules, source, risk, hot: Math.max(1, Math.min(10, +a.hot || 5)) };
   if (a.type === 'multi') {
-    const outs = [...new Set((a.outcomes || []).map((o) => String(o).trim().slice(0, 20)).filter(Boolean))];
+    const outs = [...new Set((a.outcomes || []).map((o) => String(o).trim().slice(0, 24)).filter(Boolean))];
     if (outs.length < 2 || outs.length > 6) return { reject: '多选题选项数量不合规' };
-    let p = outs.map((_, i) => clamp((a.probs || [])[i] || 1 / outs.length));
-    const sum = p.reduce((x, y) => x + y, 0);
-    p = p.map((x) => Math.round((x / sum) * 100) / 100);
-    return { draft: { title, outcomes: outs, p, closeAt, rules, source, settle: 'manual', risk } };
+    let p = outs.map((_, i) => clamp((a.probs || [])[i] || 1 / outs.length)); const s = p.reduce((x, y) => x + y, 0);
+    return { draft: Object.assign(base, { outcomes: outs, p: p.map((x) => Math.round((x / s) * 100) / 100) }) };
   }
-  const p = Math.round(clamp((a.probs || [])[0] || 0.5) * 100) / 100;
-  return { draft: { title, p, closeAt, rules, source, settle: 'manual', risk } };
+  return { draft: Object.assign(base, { p: Math.round(clamp((a.probs || [])[0] || 0.5) * 100) / 100 }) };
 }
-
 async function analyze(n) {
-  const bad = hitBlacklist(n.title);
-  if (bad) { n.status = 'rejected'; n.reject = '命中禁止词：' + bad; return; }
-  if (!cfg.llm.apiKey) { n.status = 'rejected'; n.reject = '未配置 AI 接口 Key，无法自动出题'; n.retry = true; return; }
+  const bad = hitBlacklist(n.title); if (bad) { n.status = 'rejected'; n.reject = '命中禁止词：' + bad; return; }
+  if (!cfg.llm.apiKey) { n.status = 'queued'; n.reject = '未配置 AI 接口 Key'; return; }
   n.tries = (n.tries || 0) + 1;
   try {
-    const v = validate(n, await askLLM(n));
+    const v = validateDraft(await askLLM(n), n);
     if (v.reject) { n.status = 'rejected'; n.reject = v.reject; return; }
-    n.draft = v.draft;
-    n.status = 'drafted';
-    if (cfg.autoApproveLow && v.draft.risk === '低') { n.status = 'live'; n.approvedAt = Date.now(); }
+    n.draft = v.draft; n.status = 'drafted'; delete n.reject;
+    if (cfg.autoApproveLow && v.draft.risk === '低') publishNews(n);
   } catch (e) {
-    n.status = 'rejected';
-    n.reject = 'AI 处理失败：' + String(e.message).slice(0, 80);
-    n.retry = n.tries < 3;
-    console.error('[AI]', e.message);
+    n.status = n.tries < 3 ? 'queued' : 'rejected'; n.reject = 'AI 处理失败：' + String(e.message).slice(0, 100); log('[AI] ' + e.message.slice(0, 160));
   }
 }
-
-/* ---------------- 抓取循环 ---------------- */
-let running = false, lastRun = 0, nextRun = 0;
-async function cycle() {
-  if (running) return;
-  running = true; lastRun = Date.now();
+function publishNews(n, edits) {
+  const d = Object.assign({}, n.draft, edits || {});
+  const m = E.createMarket({ title: d.title, desc: d.desc, cat: d.cat, p: d.p, outcomes: d.outcomes, closeAt: d.closeAt, rules: d.rules, source: d.source,
+    featured: d.hot >= 8, auto: { kind: 'news', meta: { newsId: n.id } }, news: [{ t: n.t, title: n.title, link: n.link, src: n.src }] });
+  n.status = 'live'; n.mid = m.id; n.approvedAt = Date.now(); newsDirty = true;
+  log('[上线] ' + m.title);
+  return m;
+}
+let newsRunning = false, newsLast = 0, newsNext = 0;
+async function newsCycle() {
+  if (newsRunning) return; newsRunning = true; newsLast = Date.now();
   try {
-    const fresh = [];
+    let added = 0;
     for (const f of cfg.feeds) {
       try {
-        const items = parseRss(await fetchText(f.url)).sort((a, b) => b.t - a.t).slice(0, 30);
-        let k = 0;
-        for (const it of items) {
+        const r = await fetch(f.url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(20000) });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        for (const it of parseRss(await r.text()).slice(0, 40)) {
           const h1 = hash(it.link), h2 = hash(normTitle(it.title));
-          if (seen.has(h1) || seen.has(h2)) continue;
+          if (seen.has(h1) || seen.has(h2) || Date.now() - it.t > 2 * 864e5) continue;
           seen.add(h1); seen.add(h2);
-          if (Date.now() - it.t > 3 * 864e5) continue; // 只要 3 天内的新闻
-          fresh.push({ id: uid(), t: it.t, fetchedAt: Date.now(), cat: f.cat, title: it.title, link: it.link, src: it.src || f.name, status: 'analyzing' });
-          if (++k >= cfg.maxItemsPerFeed) break;
+          N.news.unshift({ id: crypto.randomBytes(5).toString('hex'), t: it.t, cat: f.cat, top: !!f.top, title: it.title, link: it.link, src: it.src || f.name, status: 'queued',
+            catWeight: ['加密货币', '体育', '电竞'].includes(f.cat) ? 2 : ['科技', '娱乐', '热点'].includes(f.cat) ? 1 : 0 });
+          added++;
         }
-      } catch (e) { console.error('[抓取失败]', f.name, e.message); }
+      } catch (e) { log('[抓取失败] ' + f.name + ' ' + e.message); }
     }
-    fresh.sort((a, b) => b.t - a.t);
-    // 之前因为没配 Key、余额不足等原因失败的新闻（24 小时内），重新排队分析
-    const retry = db.news.filter((n) => (n.retry || n.reject === '本轮分析名额已满，跳过') && n.status === 'rejected' && Date.now() - n.t < 864e5).sort((a, b) => b.t - a.t).slice(0, cfg.maxAnalyzePerCycle);
-    db.news.unshift(...fresh);
-    save();
-    console.log(`[抓取] 新增 ${fresh.length} 条`);
-    const queue = fresh.slice(0, cfg.maxAnalyzePerCycle);
-    for (const n of fresh.slice(cfg.maxAnalyzePerCycle)) { n.status = 'rejected'; n.reject = '排队中，等待后续轮次分析'; n.retry = true; }
-    if (cfg.llm.apiKey) for (const n of retry) { if (queue.length >= cfg.maxAnalyzePerCycle) break; n.status = 'analyzing'; n.retry = false; delete n.reject; queue.push(n); }
-    for (const n of queue) { await analyze(n); save(); }
-  } finally {
-    running = false;
-    nextRun = Date.now() + cfg.fetchIntervalMin * 60e3;
-    save();
+    // 按热度排序，只把最热的交给 AI（控制免费额度）
+    const pool = N.news.filter((n) => Date.now() - n.t < 864e5);
+    const queue = pool.filter((n) => n.status === 'queued');
+    for (const n of queue) n.score = +hotScore(n, pool).toFixed(1);
+    queue.sort((a, b) => b.score - a.score);
+    const pick = queue.slice(0, cfg.maxAnalyzePerCycle);
+    log(`[新闻] 新增 ${added} 条，待分析 ${queue.length} 条，本轮分析 ${pick.length} 条`);
+    for (const n of pick) { await analyze(n); newsDirty = true; }
+    for (const n of N.news) if (n.status === 'queued' && Date.now() - n.t > 864e5) { n.status = 'rejected'; n.reject = '超过 24 小时未进入热门，已过期'; }
+    newsDirty = true;
+  } finally { newsRunning = false; newsNext = Date.now() + cfg.fetchIntervalMin * 60e3; }
+}
+
+// 从旧版迁移：已上线但还没有对应市场的题目，转成服务器市场；旧状态统一为“排队”
+for (const n of N.news) {
+  if (n.status === 'analyzing') n.status = 'queued';
+  if (n.draft && !n.draft.cat) n.draft.cat = n.cat;
+  if (n.status === 'live' && !n.mid && n.draft) {
+    if (n.draft.closeAt > Date.now() + 3600e3) { try { publishNews(n); } catch (e) { log('[迁移失败] ' + e.message); } } else { n.status = 'rejected'; n.reject = '旧版题目已过期'; }
   }
-}
-function schedule() {
-  cycle().catch((e) => console.error('[循环]', e));
-  setInterval(() => cycle().catch((e) => console.error('[循环]', e)), Math.max(2, cfg.fetchIntervalMin) * 60e3);
+  if (!seen.has(hash(n.link))) { seen.add(hash(n.link)); seen.add(hash(normTitle(n.title))); }
+  newsDirty = true;
 }
 
-/* ---------------- HTTP ---------------- */
-function send(res, code, obj, type) {
-  const body = type ? obj : JSON.stringify(obj);
-  res.writeHead(code, {
-    'Content-Type': type || 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': 'no-referrer'
-  });
-  res.end(body);
-}
-function readBody(req) {
-  return new Promise((resolve) => {
-    let d = '';
-    req.on('data', (c) => { d += c; if (d.length > 2e4) req.destroy(); });
-    req.on('end', () => { try { resolve(d ? JSON.parse(d) : {}); } catch (e) { resolve({}); } });
-  });
-}
-function isAdmin(req) {
-  const t = String(req.headers['x-admin-token'] || '');
-  const a = Buffer.from(t), b = Buffer.from(cfg.adminToken);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
-const pub = (n) => ({ id: n.id, t: n.t, cat: n.cat, title: n.title, link: n.link, src: n.src, status: n.status, reject: n.reject, draft: n.draft, resolution: n.resolution });
+/* ---------------- 定时任务 ---------------- */
+function every(ms, fn) { const run = () => Promise.resolve().then(fn).catch((e) => log('[任务出错] ' + e.message)); setTimeout(run, 3000); return setInterval(run, ms); }
+every(20e3, async () => { await crypto$.fetch(); crypto$.tick(cfg); });
+every(15 * 60e3, () => football.run(cfg));
+every(15 * 60e3, () => esports.run(cfg));
+every(Math.max(2, cfg.fetchIntervalMin) * 60e3, newsCycle);
+setInterval(() => { // 到期自动停止交易
+  for (const m of Object.values(E.db.markets)) if (m.status === 'open' && Date.now() >= m.closeAt) E.close(m);
+}, 30e3);
+// 机器人：保持成交活跃（随机间隔）
+(function botLoop() { const n = 1 + Math.floor(Math.random() * 2); for (let k = 0; k < n; k++) E.botStep(); setTimeout(botLoop, 2500 + Math.random() * 3500); })();
 
+/* ---------------- 工具 ---------------- */
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pct = (p) => Math.round(p * 100) + '%';
+function send(res, code, body, type, extra) {
+  res.writeHead(code, Object.assign({ 'Content-Type': type || 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin' }, extra || {}));
+  res.end(type ? body : JSON.stringify(body));
+}
+function readBody(req) { return new Promise((resolve) => { let d = ''; req.on('data', (c) => { d += c; if (d.length > 3e4) req.destroy(); }); req.on('end', () => { try { resolve(d ? JSON.parse(d) : {}); } catch (e) { resolve({}); } }); }); }
+const isAdmin = (req) => { const a = Buffer.from(String(req.headers['x-admin-token'] || '')), b = Buffer.from(cfg.adminToken); return a.length === b.length && crypto.timingSafeEqual(a, b); };
+const userOf = (req) => E.byToken(String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''));
+const ipOf = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+const buckets = new Map();
+function limited(key, max, perMs) { const t = Date.now(); const b = buckets.get(key) || { n: 0, t }; if (t - b.t > perMs) { b.n = 0; b.t = t; } b.n++; buckets.set(key, b); return b.n > max; }
+setInterval(() => buckets.clear(), 3600e3).unref();
+const visible = (m) => !m.hidden;
+function siteUrl(req) { return (cfg.siteUrl || ('http://' + (req.headers.host || 'localhost'))).replace(/\/$/, ''); }
+const mUrl = (m) => `/m/${m.id}/${encodeURIComponent(m.slug)}`;
+
+function listMarkets({ cat, sort = 'hot', status = 'open', q, limit = 60, offset = 0 } = {}) {
+  let ms = Object.values(E.db.markets).filter(visible);
+  if (status === 'open') ms = ms.filter((m) => m.status !== 'resolved'); else if (status === 'resolved') ms = ms.filter((m) => m.status === 'resolved');
+  if (cat && cat !== '全部') ms = ms.filter((m) => m.cat === cat);
+  if (q) { q = String(q).toLowerCase(); ms = ms.filter((m) => (m.title + m.outcomes.join(' ') + m.cat).toLowerCase().includes(q)); }
+  const v24 = new Map(ms.map((m) => [m.id, E.vol24(m)]));
+  const sorters = {
+    hot: (a, b) => (v24.get(b.id) + (b.featured ? 3000 : 0) + (b.status === 'open' ? 1000 : 0)) - (v24.get(a.id) + (a.featured ? 3000 : 0) + (a.status === 'open' ? 1000 : 0)),
+    new: (a, b) => b.createdAt - a.createdAt, end: (a, b) => (a.status === 'open' ? a.closeAt : 9e15) - (b.status === 'open' ? b.closeAt : 9e15), vol: (a, b) => b.volume - a.volume
+  };
+  ms.sort(sorters[sort] || sorters.hot);
+  return { total: ms.length, items: ms.slice(+offset, +offset + Math.min(200, +limit)).map((m) => E.summary(m, true)) };
+}
+function homeData() {
+  const open = Object.values(E.db.markets).filter((m) => visible(m) && E.tradable(m));
+  const S = (m) => E.summary(m, true);
+  const byV = open.slice().sort((a, b) => E.vol24(b) + (b.featured ? 2000 : 0) - E.vol24(a) - (a.featured ? 2000 : 0));
+  const hero = byV.slice(0, 4).map((m) => E.summary(m));
+  const movers = open.map((m) => ({ m, c: Math.abs(E.change24(m, m.outcomes.length === 2 && m.outcomes[0] === '是' ? 0 : probs(m).indexOf(Math.max(...probs(m))))) })).sort((a, b) => b.c - a.c).slice(0, 5).map((x) => S(x.m));
+  const closing = open.slice().sort((a, b) => a.closeAt - b.closeAt).slice(0, 5).map(S);
+  const fresh = open.slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, 5).map(S);
+  const cats = {}; for (const m of Object.values(E.db.markets)) if (visible(m) && m.status !== 'resolved') cats[m.cat] = (cats[m.cat] || 0) + 1;
+  return { hero, movers, closing, fresh, cats, trades: E.db.trades.slice(0, 20).map((t) => E.pubTrade(t)), prices: pricesOut() };
+}
+const pricesOut = () => COINS.map((c) => { const p = crypto$.prices[c.sym]; return p ? { sym: c.sym, name: c.name, price: p.price, chg: p.chg } : null; }).filter(Boolean);
+function meOut(u) {
+  const P = E.db.pos[u.id] || {}, positions = [];
+  for (const mid in P) { const m = E.get(mid); if (!m) continue; const p = probs(m); for (const i in P[mid]) positions.push({ mid, title: m.title, slug: m.slug, outcome: m.outcomes[i], i: +i, sh: P[mid][i].sh, cost: P[mid][i].cost, price: p[i], status: m.status, closeAt: m.closeAt }); }
+  return { id: u.id, name: u.name, balance: u.balance, net: E.netWorth(u.id), lastBonus: u.lastBonus, positions, ledger: (E.db.ledger[u.id] || []).slice(0, 80),
+    trades: E.db.trades.filter((t) => t.uid === u.id).slice(0, 50).map((t) => E.pubTrade(t)) };
+}
+function leaders() {
+  return Object.values(E.db.users).map((u) => ({ id: u.id, name: u.name, bot: !!u.bot, net: E.netWorth(u.id) }))
+    .filter((x) => !x.bot).sort((a, b) => b.net - a.net).slice(0, 100)
+    .map((x, k) => ({ rank: k + 1, name: x.name, net: Math.round(x.net), pnl: Math.round(x.net - 1000) }));
+}
+
+/* ---------------- 页面（服务端渲染，利于搜索引擎收录） ---------------- */
+const ASSET_V = Date.now().toString(36);
+function layout(req, { title, desc, canonical, body, jsonld, init, og }) {
+  const base = siteUrl(req), name = cfg.siteName;
+  const fullTitle = title ? `${title} - ${name}预测市场` : `${name}预测市场 - 加密货币、体育、电竞与热点事件预测`;
+  desc = desc || `${name}预测市场：用虚拟积分预测比特币价格、足球与电竞比赛结果、科技与娱乐热点。实时概率、走势图和排行榜，免费参与。`;
+  return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>${esc(fullTitle)}</title><meta name="description" content="${esc(desc.slice(0, 160))}">
+<link rel="canonical" href="${esc(base + (canonical || '/'))}"><meta name="robots" content="index,follow,max-image-preview:large">
+<meta property="og:type" content="website"><meta property="og:site_name" content="${esc(name)}预测市场"><meta property="og:title" content="${esc(og || title || fullTitle)}"><meta property="og:description" content="${esc(desc.slice(0, 160))}"><meta property="og:url" content="${esc(base + (canonical || '/'))}"><meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#2f6bff"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css?v=${ASSET_V}">
+${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(/</g, '\\u003c')}</script>` : ''}
+</head><body><div id="root">${body}</div>
+<script>window.__INIT__=${JSON.stringify(init || {}).replace(/</g, '\\u003c')};window.__SITE__=${JSON.stringify({ name })};</script>
+<script src="/static/app.js?v=${ASSET_V}" defer></script></body></html>`;
+}
+// 给搜索引擎看的静态内容（前端脚本加载后会替换为交互界面）
+function ssrCard(m) {
+  const p = m.p, top = m.type === 'binary' ? `<b>${pct(p[0])}</b> 是` : m.outcomes.map((o, i) => [o, p[i]]).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([o, v]) => `${esc(o)} ${pct(v)}`).join(' · ');
+  return `<li><a href="${mUrl(m)}">${esc(m.title)}</a> <span>${esc(m.cat)}</span> <span>${top}</span></li>`;
+}
+function ssrHeader() {
+  return `<header><a href="/">${esc(cfg.siteName)}预测市场</a><nav>${['加密货币', '体育', '电竞', '科技', '经济', '娱乐', '热点'].map((c) => `<a href="/c/${encodeURIComponent(c)}">${c}</a>`).join(' ')}</nav></header>`;
+}
+function pageHome(req) {
+  const L = listMarkets({ limit: 60 });
+  const body = `<div class="ssr">${ssrHeader()}<main><h1>${esc(cfg.siteName)}预测市场：热门预测</h1><ul>${L.items.map(ssrCard).join('')}</ul></main></div>`;
+  return layout(req, { canonical: '/', body, init: { route: 'home' },
+    jsonld: { '@context': 'https://schema.org', '@type': 'WebSite', name: cfg.siteName + '预测市场', url: siteUrl(req) + '/', potentialAction: { '@type': 'SearchAction', target: siteUrl(req) + '/?q={search_term_string}', 'query-input': 'required name=search_term_string' } } });
+}
+function pageCat(req, cat) {
+  const L = listMarkets({ cat, limit: 100 });
+  const body = `<div class="ssr">${ssrHeader()}<main><h1>${esc(cat)}预测</h1><ul>${L.items.map(ssrCard).join('')}</ul></main></div>`;
+  return layout(req, { title: `${cat}预测市场`, desc: `${cat}相关的预测市场：实时概率、走势和讨论。当前共有 ${L.total} 个进行中的${cat}预测。`, canonical: '/c/' + encodeURIComponent(cat), body, init: { route: 'cat', cat } });
+}
+function pageMarket(req, m) {
+  const s = E.summary(m), p = s.p;
+  const lead = m.type === 'binary' ? `“是”的概率 ${pct(p[0])}` : m.outcomes.map((o, i) => `${o} ${pct(p[i])}`).join('，');
+  const desc = `${m.title} 当前市场预测：${lead}。${m.desc || ''} 截止时间 ${bjLabel(m.closeAt)}（北京时间）。`;
+  const crumbs = { '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: '首页', item: siteUrl(req) + '/' }, { '@type': 'ListItem', position: 2, name: m.cat, item: siteUrl(req) + '/c/' + encodeURIComponent(m.cat) }, { '@type': 'ListItem', position: 3, name: m.title }] };
+  const graph = [crumbs, { '@type': 'WebPage', name: m.title, description: desc, datePublished: new Date(m.createdAt).toISOString(), dateModified: new Date().toISOString() }];
+  if (m.auto && ['football', 'esports'].includes(m.auto.kind)) {
+    const mt = m.auto.meta;
+    graph.push({ '@type': 'SportsEvent', name: m.title.replace(/，谁会赢？$/, ''), startDate: new Date(m.closeAt).toISOString(), eventStatus: 'https://schema.org/EventScheduled', location: { '@type': 'VirtualLocation', url: siteUrl(req) + mUrl(m) },
+      competitor: [{ '@type': 'SportsTeam', name: mt.home || m.outcomes[0].replace(/ 胜$/, '') }, { '@type': 'SportsTeam', name: mt.away || m.outcomes[m.outcomes.length - 1].replace(/ 胜$/, '') }] });
+  }
+  const body = `<div class="ssr">${ssrHeader()}<main><nav><a href="/">首页</a> › <a href="/c/${encodeURIComponent(m.cat)}">${esc(m.cat)}</a></nav><h1>${esc(m.title)}</h1>
+<p>${esc(m.desc || '')}</p><ul>${m.outcomes.map((o, i) => `<li>${esc(o)}：${pct(p[i])}</li>`).join('')}</ul>
+<p>交易量 ${Math.round(m.volume)} 积分 · 截止 ${bjLabel(m.closeAt)}（北京时间）${m.status === 'resolved' ? ' · 已结算：' + esc(m.winner === -1 ? '取消' : m.outcomes[m.winner]) : ''}</p>
+<h2>结算规则</h2><p>${esc(m.rules)}</p><p>结算来源：${esc(m.source)}</p>
+${(m.news || []).length ? `<h2>相关新闻</h2><ul>${m.news.map((n) => `<li><a href="${esc(n.link)}" rel="nofollow noopener" target="_blank">${esc(n.title)}</a>（${esc(n.src)}）</li>`).join('')}</ul>` : ''}
+<h2>相关预测</h2><ul>${listMarkets({ cat: m.cat, limit: 8 }).items.filter((x) => x.id !== m.id).map(ssrCard).join('')}</ul></main></div>`;
+  return layout(req, { title: m.title, desc, og: `${m.title}｜${lead}`, canonical: mUrl(m), body, init: { route: 'market', id: m.id, market: s }, jsonld: { '@context': 'https://schema.org', '@graph': graph } });
+}
+function sitemap(req) {
+  const base = siteUrl(req);
+  const ms = Object.values(E.db.markets).filter((m) => visible(m) && (m.status !== 'resolved' || Date.now() - m.resolvedAt < 30 * 864e5) && !(m.auto && m.auto.kind === 'crypto' && m.auto.meta.period === 'hour' && m.status === 'resolved'));
+  const urls = [`<url><loc>${base}/</loc><changefreq>hourly</changefreq><priority>1.0</priority></url>`]
+    .concat(CATS.map((c) => `<url><loc>${base}/c/${encodeURIComponent(c)}</loc><changefreq>hourly</changefreq><priority>0.8</priority></url>`))
+    .concat(ms.map((m) => `<url><loc>${base}${esc(mUrl(m))}</loc><lastmod>${new Date(m.resolvedAt || Date.now()).toISOString().slice(0, 10)}</lastmod><changefreq>${m.status === 'resolved' ? 'monthly' : 'hourly'}</changefreq><priority>${m.featured ? 0.9 : 0.7}</priority></url>`));
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`;
+}
+
+/* ---------------- 实时推送（SSE） ---------------- */
+const clients = new Set();
+E.on((ev) => { if (ev.type === 'trade') pendingTrades.push(ev.trade); if (ev.mid || ev.id) dirtyMarkets.add(ev.mid || ev.id); });
+const pendingTrades = []; const dirtyMarkets = new Set();
+setInterval(() => {
+  if (!clients.size) { pendingTrades.length = 0; dirtyMarkets.clear(); return; }
+  const markets = [...dirtyMarkets].map((id) => E.get(id)).filter(Boolean).map((m) => ({ id: m.id, p: probs(m).map((x) => +x.toFixed(4)), volume: Math.round(m.volume), status: m.status, winner: m.winner, live: m.auto && m.auto.live, t: Date.now() }));
+  const msg = `data: ${JSON.stringify({ trades: pendingTrades.splice(0, 30), markets, prices: pricesOut() })}\n\n`;
+  dirtyMarkets.clear();
+  for (const c of clients) { try { c.write(msg); } catch (e) { clients.delete(c); } }
+}, 2000);
+
+/* ---------------- 路由 ---------------- */
+const STATIC = { '/static/app.js': 'application/javascript; charset=utf-8', '/static/app.css': 'text/css; charset=utf-8', '/favicon.svg': 'image/svg+xml' };
 const server = http.createServer(async (req, res) => {
   try {
-    const url = new URL(req.url, 'http://x');
-    const p = url.pathname;
-    if (req.method === 'GET' && (p === '/' || p === '/index.html')) {
-      return send(res, 200, fs.readFileSync(path.join(PUBLIC, 'index.html')), 'text/html; charset=utf-8');
+    const url = new URL(req.url, 'http://x'); const p = decodeURIComponent(url.pathname);
+    if (req.method === 'GET' && STATIC[url.pathname]) return send(res, 200, fs.readFileSync(path.join(PUB, path.basename(url.pathname))), STATIC[url.pathname], { 'Cache-Control': 'public, max-age=86400' });
+    if (req.method === 'GET' && p === '/robots.txt') return send(res, 200, `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nSitemap: ${siteUrl(req)}/sitemap.xml\n`, 'text/plain; charset=utf-8');
+    if (req.method === 'GET' && p === '/sitemap.xml') return send(res, 200, sitemap(req), 'application/xml; charset=utf-8');
+    if (req.method === 'GET' && (p === '/admin' || p === '/admin/')) return send(res, 200, fs.readFileSync(path.join(PUB, 'admin.html')), 'text/html; charset=utf-8', { 'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store' });
+
+    /* ---- 页面 ---- */
+    if (req.method === 'GET' && !p.startsWith('/api/')) {
+      const html = (s) => send(res, 200, s, 'text/html; charset=utf-8', { 'Cache-Control': 'no-cache' });
+      if (p === '/') return html(pageHome(req));
+      let mm;
+      if ((mm = p.match(/^\/c\/([^/]+)\/?$/))) return html(pageCat(req, mm[1]));
+      if ((mm = p.match(/^\/m\/([a-z0-9]+)(?:\/.*)?$/i))) { const m = E.get(mm[1]); if (m && visible(m)) return html(pageMarket(req, m)); return send(res, 404, layout(req, { title: '找不到这个市场', body: '<div class="ssr"><h1>找不到这个市场</h1><a href="/">返回首页</a></div>', init: { route: '404' } }), 'text/html; charset=utf-8'); }
+      if (['/portfolio', '/leaders', '/activity', '/wallet', '/about'].includes(p)) return send(res, 200, layout(req, { title: { '/portfolio': '我的持仓', '/leaders': '排行榜', '/activity': '实时动态', '/wallet': '我的钱包', '/about': '关于与规则' }[p], canonical: p, body: '<div class="ssr"></div>', init: { route: p.slice(1) } }).replace('<meta name="robots" content="index,follow,max-image-preview:large">', p === '/about' || p === '/leaders' ? '<meta name="robots" content="index,follow">' : '<meta name="robots" content="noindex">'), 'text/html; charset=utf-8');
+      return send(res, 404, layout(req, { title: '页面不存在', body: '<div class="ssr"><h1>页面不存在</h1><a href="/">返回首页</a></div>', init: { route: '404' } }), 'text/html; charset=utf-8');
     }
-    if (req.method === 'GET' && p === '/api/health') {
-      return send(res, 200, { ok: true, ai: !!cfg.llm.apiKey, model: cfg.llm.model, autoApproveLow: cfg.autoApproveLow, interval: cfg.fetchIntervalMin, lastRun, nextRun, running });
+
+    /* ---- 公开接口 ---- */
+    if (req.method === 'GET') {
+      if (p === '/api/home') return send(res, 200, homeData());
+      if (p === '/api/markets') return send(res, 200, listMarkets(Object.fromEntries(url.searchParams)));
+      if (p.startsWith('/api/market/')) {
+        const m = E.get(p.split('/')[3]); if (!m || !visible(m)) return send(res, 404, { error: '找不到这个市场' });
+        const s = E.summary(m);
+        s.trades = E.db.trades.filter((t) => t.mid === m.id).slice(0, 30).map((t) => E.pubTrade(t));
+        const H = []; for (const uidv in E.db.pos) { const pm = E.db.pos[uidv][m.id]; if (!pm) continue; const u = E.db.users[uidv]; for (const i in pm) H.push({ name: u ? u.name : '?', i: +i, sh: Math.round(pm[i].sh) }); }
+        s.holdersTop = m.outcomes.map((_, i) => H.filter((h) => h.i === i).sort((a, b) => b.sh - a.sh).slice(0, 6));
+        s.related = listMarkets({ cat: m.cat, limit: 7 }).items.filter((x) => x.id !== m.id).slice(0, 6);
+        return send(res, 200, s);
+      }
+      if (p === '/api/leaders') return send(res, 200, leaders());
+      if (p === '/api/activity') return send(res, 200, E.db.trades.slice(0, 100).map((t) => E.pubTrade(t)));
+      if (p === '/api/prices') return send(res, 200, pricesOut());
+      if (p === '/api/me') { const u = userOf(req); if (!u) return send(res, 401, { error: '未登录' }); return send(res, 200, meOut(u)); }
+      if (p === '/api/stream') {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+        res.write('retry: 5000\n\n'); clients.add(res); req.on('close', () => clients.delete(res)); return;
+      }
     }
-    if (req.method === 'GET' && p === '/api/news') {
-      return send(res, 200, { items: db.news.slice(0, 150).map(pub), lastRun, nextRun, running });
+
+    /* ---- 用户操作 ---- */
+    if (req.method === 'POST' && p.startsWith('/api/') && !p.startsWith('/api/admin/')) {
+      const ip = ipOf(req), body = await readBody(req);
+      if (p === '/api/user') { if (limited('u' + ip, 5, 3600e3)) return send(res, 429, { error: '创建账户太频繁，请稍后再试' }); const u = E.createUser(); return send(res, 200, { token: u.token, me: meOut(u) }); }
+      const u = userOf(req); if (!u) return send(res, 401, { error: '请先登录' });
+      if (limited('a' + u.id, 20, 10e3)) return send(res, 429, { error: '操作太频繁，请稍等' });
+      try {
+        if (p === '/api/trade') {
+          const m = E.get(body.mid); if (!m || !visible(m)) throw new Error('找不到这个市场');
+          const r = body.side === 'sell' ? E.sell(u, m, +body.i, +body.shares) : E.buy(u, m, +body.i, +body.amount);
+          return send(res, 200, { ok: true, result: r, me: meOut(u), market: E.summary(m) });
+        }
+        if (p === '/api/comment') {
+          const m = E.get(body.mid); if (!m) throw new Error('找不到这个市场');
+          const text = String(body.text || '').trim().slice(0, 300); if (text.length < 2) throw new Error('评论太短');
+          if (limited('c' + u.id, 5, 60e3)) throw new Error('评论太频繁');
+          m.comments.unshift({ id: crypto.randomBytes(4).toString('hex'), name: u.name, text, t: Date.now() }); if (m.comments.length > 300) m.comments.length = 300; E.touch();
+          return send(res, 200, { ok: true, comments: m.comments.slice(0, 50) });
+        }
+        if (p === '/api/rename') { E.rename(u, body.name); return send(res, 200, { ok: true, me: meOut(u) }); }
+        if (p === '/api/bonus') { E.bonus(u); return send(res, 200, { ok: true, me: meOut(u) }); }
+      } catch (e) { return send(res, 400, { error: e.message }); }
+      return send(res, 404, { error: '未知操作' });
     }
+
+    /* ---- 后台接口 ---- */
     if (p.startsWith('/api/admin/')) {
-      if (req.method !== 'POST') return send(res, 405, { error: '方法不允许' });
-      if (!isAdmin(req)) return send(res, 401, { error: '管理员口令错误' });
-      const body = await readBody(req);
-      const parts = p.split('/'); // ['', 'api', 'admin', action, id?]
-      const action = parts[3], id = parts[4];
-      if (action === 'check') return send(res, 200, { ok: true });
-      if (action === 'fetch') { cycle().catch(() => {}); return send(res, 200, { ok: true }); }
-      if (action === 'settings') {
-        if (typeof body.autoApproveLow === 'boolean') { cfg.autoApproveLow = body.autoApproveLow; saveCfgPatch({ autoApproveLow: body.autoApproveLow }); }
-        return send(res, 200, { ok: true, autoApproveLow: cfg.autoApproveLow });
-      }
-      const n = db.news.find((x) => x.id === id);
-      if (!n) return send(res, 404, { error: '找不到这条新闻' });
-      if (action === 'approve') {
-        if (n.status !== 'drafted') return send(res, 400, { error: '当前状态不能上线' });
-        if (n.draft.closeAt < Date.now() + 60e3) return send(res, 400, { error: '截止时间已过' });
-        if (typeof body.title === 'string' && body.title.trim().length >= 6) n.draft.title = body.title.trim().slice(0, 80);
-        n.status = 'live'; n.approvedAt = Date.now(); save();
-        return send(res, 200, { ok: true });
-      }
-      if (action === 'reject') { n.status = 'rejected'; n.reject = '管理员拒绝'; save(); return send(res, 200, { ok: true }); }
-      if (action === 'resolve') {
-        const w = Number(body.w);
-        const max = n.draft ? (n.draft.outcomes ? n.draft.outcomes.length : 2) : 0;
-        if (n.status !== 'live' || !(Number.isInteger(w) && w >= -1 && w < max)) return send(res, 400, { error: '结算参数不正确' });
-        n.resolution = { w, t: Date.now() }; save();
-        return send(res, 200, { ok: true });
-      }
+      if (!isAdmin(req)) { if (limited('adm' + ipOf(req), 20, 600e3)) return send(res, 429, { error: '尝试次数过多' }); return send(res, 401, { error: '管理员口令错误' }); }
+      const body = req.method === 'POST' ? await readBody(req) : {};
+      const parts = p.split('/').slice(3); // [section, id, action]
+      try {
+        if (parts[0] === 'overview') {
+          const all = Object.values(E.db.markets), users = Object.values(E.db.users).filter((u) => !u.bot);
+          const t24 = Date.now() - 864e5;
+          const byKind = {}; for (const m of all) { const k = m.auto ? m.auto.kind : 'manual'; byKind[k] = byKind[k] || { open: 0, resolved: 0 }; byKind[k][m.status === 'resolved' ? 'resolved' : 'open']++; }
+          return send(res, 200, {
+            users: users.length, users24: users.filter((u) => u.created > t24).length, markets: all.length, open: all.filter((m) => m.status === 'open').length,
+            trades24: E.db.trades.filter((t) => t.t > t24 && !t.bot).length, volume24: Math.round(E.db.trades.filter((t) => t.t > t24).reduce((a, t) => a + t.amt, 0)),
+            byKind, news: { total: N.news.length, queued: N.news.filter((n) => n.status === 'queued').length, drafted: N.news.filter((n) => n.status === 'drafted').length, last: newsLast, next: newsNext, running: newsRunning },
+            sources: { crypto: { on: cfg.crypto !== false, src: crypto$.src, err: crypto$.err, prices: pricesOut() }, football: { on: !!cfg.footballKey, err: football.err, last: football.last }, esports: { on: !!cfg.esportsKey, err: esports.err, last: esports.last }, ai: { on: !!cfg.llm.apiKey, model: cfg.llm.model, base: cfg.llm.baseUrl } },
+            settings: { autoApproveLow: cfg.autoApproveLow, fetchIntervalMin: cfg.fetchIntervalMin, maxAnalyzePerCycle: cfg.maxAnalyzePerCycle, crypto: cfg.crypto !== false, footballMax: cfg.footballMax, esportsMax: cfg.esportsMax, esportsTier: cfg.esportsTier, siteUrl: cfg.siteUrl, siteName: cfg.siteName, footballKey: cfg.footballKey ? '已配置' : '', esportsKey: cfg.esportsKey ? '已配置' : '' },
+            logs: logs.slice(0, 60)
+          });
+        }
+        if (parts[0] === 'news' && req.method === 'GET') return send(res, 200, N.news.slice(0, 200).map((n) => ({ id: n.id, t: n.t, cat: n.cat, title: n.title, link: n.link, src: n.src, status: n.status, reject: n.reject, draft: n.draft, mid: n.mid, score: n.score })));
+        if (parts[0] === 'news' && parts[2]) {
+          const n = N.news.find((x) => x.id === parts[1]); if (!n) throw new Error('找不到这条新闻');
+          if (parts[2] === 'approve') { if (n.status !== 'drafted') throw new Error('当前状态不能上线'); const ed = body || {}; if (ed.closeAt && !(ed.closeAt > Date.now() + 60e3)) throw new Error('截止时间必须在未来'); const m = publishNews(n, ed); return send(res, 200, { ok: true, id: m.id }); }
+          if (parts[2] === 'reject') { n.status = 'rejected'; n.reject = '管理员拒绝'; newsDirty = true; return send(res, 200, { ok: true }); }
+          if (parts[2] === 'analyze') { n.status = 'queued'; n.tries = 0; await analyze(n); newsDirty = true; return send(res, 200, { ok: true, status: n.status, reject: n.reject }); }
+        }
+        if (parts[0] === 'fetch') { newsCycle(); return send(res, 200, { ok: true }); }
+        if (parts[0] === 'sources') { await Promise.all([football.run(cfg), esports.run(cfg)]); await crypto$.fetch(); crypto$.tick(cfg); return send(res, 200, { ok: true }); }
+        if (parts[0] === 'settings') {
+          const allow = ['autoApproveLow', 'fetchIntervalMin', 'maxAnalyzePerCycle', 'crypto', 'footballMax', 'esportsMax', 'esportsTier', 'siteUrl', 'siteName', 'footballKey', 'esportsKey'];
+          const patch = {}; for (const k of allow) if (k in body && body[k] !== '已配置') patch[k] = body[k];
+          if ('fetchIntervalMin' in patch) patch.fetchIntervalMin = Math.max(2, Math.min(120, +patch.fetchIntervalMin || 10));
+          if ('maxAnalyzePerCycle' in patch) patch.maxAnalyzePerCycle = Math.max(0, Math.min(50, +patch.maxAnalyzePerCycle || 0));
+          saveCfg(patch); log('[设置] 已更新 ' + Object.keys(patch).join(', '));
+          return send(res, 200, { ok: true });
+        }
+        if (parts[0] === 'markets' && req.method === 'GET') {
+          const st = url.searchParams.get('status') || 'all';
+          let ms = Object.values(E.db.markets); if (st !== 'all') ms = ms.filter((m) => (st === 'pending' ? m.status === 'closed' : m.status === st));
+          ms.sort((a, b) => b.createdAt - a.createdAt);
+          return send(res, 200, ms.slice(0, 300).map((m) => Object.assign(E.summary(m, true), { hidden: !!m.hidden, rules: m.rules, source: m.source })));
+        }
+        if (parts[0] === 'market' && !parts[1] && req.method === 'POST') {
+          const outs = Array.isArray(body.outcomes) && body.outcomes.length > 2 ? body.outcomes : null;
+          if (!body.title || String(body.title).length < 6) throw new Error('题目至少 6 个字');
+          if (!(body.closeAt > Date.now() + 5 * 60e3)) throw new Error('截止时间需在 5 分钟之后');
+          const m = E.createMarket({ title: body.title, desc: body.desc, cat: CATS.includes(body.cat) ? body.cat : '其他', p: outs ? undefined : +body.p || 0.5, outcomes: outs || undefined, closeAt: +body.closeAt, rules: body.rules, source: body.source, featured: !!body.featured, auto: { kind: 'manual', meta: {} } });
+          return send(res, 200, { ok: true, id: m.id });
+        }
+        if (parts[0] === 'market' && parts[1]) {
+          const m = E.get(parts[1]); if (!m) throw new Error('找不到这个市场');
+          if (parts[2] === 'resolve') { const w = Number(body.w); if (!(Number.isInteger(w) && w >= -1 && w < m.outcomes.length)) throw new Error('结算参数不正确'); E.resolve(m, w, body.note || '管理员结算'); return send(res, 200, { ok: true }); }
+          if (parts[2] === 'close') { E.close(m); return send(res, 200, { ok: true }); }
+          if (parts[2] === 'feature') { m.featured = !!body.on; E.touch(); return send(res, 200, { ok: true }); }
+          if (parts[2] === 'hide') { m.hidden = !!body.on; E.touch(); return send(res, 200, { ok: true }); }
+          if (parts[2] === 'edit') { for (const k of ['title', 'desc', 'rules', 'source', 'cat']) if (typeof body[k] === 'string' && body[k].trim()) m[k] = body[k].trim(); if (body.title) m.slug = require('./engine').slugText(m.title); if (body.closeAt > Date.now() && m.status === 'open') m.closeAt = +body.closeAt; E.touch(); return send(res, 200, { ok: true }); }
+        }
+      } catch (e) { return send(res, 400, { error: e.message }); }
       return send(res, 404, { error: '未知操作' });
     }
     send(res, 404, { error: 'Not found' });
-  } catch (e) {
-    console.error('[请求错误]', e);
-    send(res, 500, { error: '服务器错误' });
-  }
+  } catch (e) { console.error(e); try { send(res, 500, { error: '服务器错误' }); } catch (e2) { /* 已发送 */ } }
 });
-
-server.listen(cfg.port, cfg.host, () => {
-  console.log(`知几服务已启动：http://${cfg.host}:${cfg.port}  AI：${cfg.llm.apiKey ? cfg.llm.model : '未配置'}`);
-  schedule();
-});
+server.listen(cfg.port, cfg.host, () => log(`服务已启动 http://${cfg.host}:${cfg.port} · AI：${cfg.llm.apiKey ? cfg.llm.model : '未配置'}`));
+process.on('SIGTERM', () => { E.flush(true); process.exit(0); });
+process.on('SIGINT', () => { E.flush(true); process.exit(0); });
