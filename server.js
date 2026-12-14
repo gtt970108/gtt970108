@@ -120,7 +120,7 @@ function parseRss(xml) {
     const it = m[0]; let link = tag(it, 'link'); if (!link) { const lm = it.match(/<link[^>]*href="([^"]+)"/i); if (lm) link = lm[1]; }
     const src = tag(it, 'source'); let title = tag(it, 'title'); if (src && title.endsWith(' - ' + src)) title = title.slice(0, -(src.length + 3));
     const t = Date.parse(tag(it, 'pubDate') || tag(it, 'published') || tag(it, 'updated')) || Date.now();
-    if (title && link) items.push({ title: title.slice(0, 200), link: link.slice(0, 1000), src, t, img: findImg(it), desc: (tag(it, 'description') || tag(it, 'summary')).replace(/\s+/g, ' ').slice(0, 500) });
+    if (title && link) items.push({ title: title.slice(0, 200), link: link.slice(0, 1000), src, t, img: findImg(it), desc: (tag(it, 'description') || tag(it, 'summary')).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500) });
   }
   return items;
 }
@@ -346,14 +346,14 @@ function newsList({ cat, limit = 60, hot } = {}) {
   if (cat && cat !== '全部') L = L.filter((n) => n.cat === cat);
   // 同一事件多家媒体报道时只保留一条
   if (hot) L = L.slice().sort((a, b) => (b.score || 0) - (a.score || 0)); else L = L.slice().sort((a, b) => b.t - a.t);
-  const out = [], keys = new Set();
-  for (const n of L) { const k = n.title.replace(/[\s\p{P}\p{S}]/gu, '').slice(0, 14); if (keys.has(k)) continue; keys.add(k); const m = n.mid && E.get(n.mid); out.push({ id: n.id, t: n.t, cat: n.cat, title: n.zt || n.title, desc: (n.zd || n.desc || '').slice(0, 160), link: n.link, src: n.src, img: n.img || '', hot: Math.round(n.score || 0), mid: m && !m.hidden ? m.id : undefined, mslug: m ? m.slug : undefined }); if (out.length >= Math.min(200, +limit || 60)) break; }
+  const out = [], keys = new Set(), perSrc = {};
+  for (const n of L) { const k = n.title.replace(/[\s\p{P}\p{S}]/gu, '').slice(0, 14); if (keys.has(k)) continue; if (!cat && (perSrc[n.src] = (perSrc[n.src] || 0) + 1) > 6) continue; keys.add(k); const m = n.mid && E.get(n.mid); out.push({ id: n.id, t: n.t, cat: n.cat, title: n.zt || n.title, desc: (n.zd || n.desc || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160), link: n.link, src: n.src, img: n.img || '', hot: Math.round(n.score || 0), mid: m && !m.hidden ? m.id : undefined, mslug: m ? m.slug : undefined }); if (out.length >= Math.min(200, +limit || 60)) break; }
   return out;
 }
 function newsOne(id) {
   const n = N.news.find((x) => x.id === id); if (!n) return null;
   const m = n.mid && E.get(n.mid);
-  return { id: n.id, t: n.t, cat: n.cat, title: n.zt || n.title, orig: n.zt ? n.title : '', desc: n.zd || n.desc || '', origDesc: n.zd ? n.desc : '', link: n.link, src: n.src, img: n.img || '',
+  return { id: n.id, t: n.t, cat: n.cat, title: n.zt || n.title, orig: n.zt ? n.title : '', desc: (n.zd || n.desc || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), origDesc: n.zd ? n.desc : '', link: n.link, src: n.src, img: n.img || '',
     market: m && !m.hidden ? E.summary(m, true) : null, more: newsList({ cat: n.cat, limit: 9 }).filter((x) => x.id !== n.id).slice(0, 8) };
 }
 const pricesOut = () => COINS.map((c) => { const p = crypto$.prices[c.sym]; return p ? { sym: c.sym, name: c.name, price: p.price, chg: p.chg } : null; }).filter(Boolean);
