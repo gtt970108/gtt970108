@@ -203,7 +203,7 @@ async function writeArticles() {
       n.refs = rel.map((x) => ({ src: x.src, title: x.zt || x.title, link: x.link }));
       N.artDaily.n++; newsDirty = true;
       log('[原创稿] ' + n.btitle);
-    } catch (e) { n.bodyFail = 1; log('[原创稿] ' + e.message); break; }
+    } catch (e) { log('[原创稿] ' + e.message + '，下一轮重试'); break; }
   }
 }
 async function askLLM(n) {
