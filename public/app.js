@@ -15,7 +15,7 @@ const LOCALE = { zh: 'zh-CN', en: 'en', tw: 'zh-TW', es: 'es', pt: 'pt-BR', id: 
 const stripLang = (p) => p.replace(/^\/(en|tw|es|pt|id|ja|ko)(?=\/|$)/, '') || '/';
 (function autoLang() { // 首次访问按浏览器语言自动切换
   let saved = null; try { saved = localStorage.getItem('pm-lang'); } catch (e) { /* 忽略 */ }
-  const want = saved || (() => { const n = (navigator.language || 'zh').toLowerCase(); if (/^zh-(tw|hk|mo|hant)/.test(n)) return 'tw'; if (n.startsWith('zh')) return 'zh'; const b = n.slice(0, 2); return LANGS[b] ? b : b === 'ms' ? 'id' : 'en'; })();
+  const want = saved || (() => { const n = (navigator.language || 'zh').toLowerCase(); if (n.startsWith('zh')) return 'zh'; /* 中文浏览器（含繁体）默认留在简体，用户可手动切换 */ const b = n.slice(0, 2); return LANGS[b] ? b : b === 'ms' ? 'id' : 'en'; })();
   if (!saved && want !== LANG && LANGS[want] && !/bot|spider|crawl/i.test(navigator.userAgent)) { try { localStorage.setItem('pm-lang', want); } catch (e) { /* 忽略 */ } location.replace((want === 'zh' ? '' : '/' + want) + stripLang(location.pathname) + location.search); }
 })();
 const HANRE = /[\u3400-\u9fff]/;
