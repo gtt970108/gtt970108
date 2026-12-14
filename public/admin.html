@@ -104,7 +104,7 @@ async function settings(m){const o=await api('overview'),s=o.settings;
   <label>football-data.org Key（免费：欧冠、英超、西甲、德甲、意甲、法甲等）</label><input id="s-fb" placeholder="${s.footballKey?'已配置（留空不修改）':'粘贴 Key'}">
   <label>PandaScore Key（免费：英雄联盟、CS2、Dota 2、无畏契约等）</label><input id="s-es" placeholder="${s.esportsKey?'已配置（留空不修改）':'粘贴 Key'}">
   <div class="two"><div><label>足球最多同时开盘</label><input id="s-fm" type="number" value="${s.footballMax}"></div><div><label>电竞最多同时开盘</label><input id="s-em" type="number" value="${s.esportsMax}"></div></div>
-  <label>电竞赛事级别</label><select id="s-et"><option value="top" ${s.esportsTier==='top'?'selected':''}>只要顶级赛事（S/A 级）</option><option value="all" ${s.esportsTier==='all'?'selected':''}>包括 B 级赛事</option></select>
+  <label>电竞赛事级别</label><select id="s-et"><option value="top" ${s.esportsTier==='top'?'selected':''}>只要顶级赛事（S/A 级）</option><option value="all" ${s.esportsTier==='all'?'selected':''}>包括 B、C 级赛事（淡季时比赛更多）</option></select>
   <label class="row" style="color:var(--text)"><input id="s-cr" type="checkbox" style="width:auto" ${s.crypto?'checked':''}> 自动开设加密货币市场（每小时 / 每天 / 每周）</label></div>
   <div class="card"><h3>新闻出题</h3><label>抓取间隔（分钟）</label><input id="s-fi" type="number" value="${s.fetchIntervalMin}">
   <label>每轮最多交给 AI 分析几条（按热度排序）</label><input id="s-ma" type="number" value="${s.maxAnalyzePerCycle}">

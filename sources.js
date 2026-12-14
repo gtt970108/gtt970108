@@ -215,7 +215,7 @@ class Esports {
         const begin = Date.parse(x.begin_at || x.scheduled_at);
         if (!(begin - now() > 20 * 60e3 && begin - now() < 48 * HOUR)) continue;
         const tier = (x.tournament && x.tournament.tier) || '';
-        if (tier && !(settings.esportsTier === 'all' ? ['s', 'a', 'b'] : ['s', 'a']).includes(tier)) continue;
+        if (tier && !(settings.esportsTier === 'all' ? ['s', 'a', 'b', 'c'] : ['s', 'a']).includes(tier)) continue;
         if (openCount + made >= (settings.esportsMax || 30)) continue;
         const A = x.opponents[0].opponent, B = x.opponents[1].opponent;
         const game = GAME[x.videogame && x.videogame.name] || (x.videogame && x.videogame.name) || '电竞';
