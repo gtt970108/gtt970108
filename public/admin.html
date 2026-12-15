@@ -57,6 +57,7 @@ async function overview(m){const o=await api('overview');const S=o.sources;
     <tr><td>足球（football-data.org）</td><td>${srcTag(0,S.football.on,S.football.err)}</td><td class="small muted">${S.football.last?'上次 '+dstr(S.football.last):esc(S.football.err)}</td></tr>
     <tr><td>电竞（PandaScore）</td><td>${srcTag(0,S.esports.on,S.esports.err)}</td><td class="small muted">${S.esports.last?'上次 '+dstr(S.esports.last):esc(S.esports.err)}</td></tr>
     <tr><td>NBA/NFL/NHL（ESPN）</td><td>${srcTag(0,S.us&&S.us.on,S.us&&S.us.err)}</td><td class="small muted">${S.us&&S.us.last?'上次 '+dstr(S.us.last):''}</td></tr>
+    <tr><td>Telegram 自动发帖</td><td>${srcTag(0,o.tg.on,o.tg.err)}</td><td class="small muted">${o.tg.on?(o.tg.url?'今日已发 '+o.tg.sent+' 条':'请填写网站地址'):'未配置'}</td></tr>
     <tr><td>多语言自动翻译</td><td>${o.i18n?'<span class="tag g">运行中</span>':''}</td><td class="small muted">${o.i18n?Object.entries(o.i18n.langs).map(([l,v])=>l+' '+v.done+(v.queued?'（排队 '+v.queued+'）':'')).join(' · ')+' · 今日调用 '+o.i18n.callsToday:''}</td></tr>
     <tr><td>AI 出题</td><td>${srcTag(0,S.ai.on,'')}</td><td class="small muted">${esc(S.ai.model)}</td></tr>
     <tr><td>新闻抓取</td><td>${o.news.running?'<span class="tag y">运行中</span>':'<span class="tag g">空闲</span>'}</td><td class="small muted">上次 ${dstr(o.news.last)} · 下次 ${dstr(o.news.next)}</td></tr></table>
@@ -111,14 +112,19 @@ async function settings(m){const o=await api('overview'),s=o.settings;
   <div class="card"><h3>新闻出题</h3><label>每天最多出几道新闻题（按热度精选，均匀分布在一天里）</label><input id="s-dq" type="number" value="${s.dailyQuota??5}"><label>抓取间隔（分钟，重启后生效）</label><input id="s-fi" type="number" value="${s.fetchIntervalMin}">
   <label>每轮最多让 AI 尝试几条（AI 判定不适合会换下一条）</label><input id="s-ma" type="number" value="${s.maxAnalyzePerCycle}">
   <label class="row" style="color:var(--text)"><input id="s-aa" type="checkbox" style="width:auto" ${s.autoApproveLow?'checked':''}> AI 题目自动上线（高风险题已被自动拒绝，不经人工审核）</label>
+  <h3 style="margin-top:18px">自动发到 Telegram 频道</h3>
+  <label>机器人 Token（在 Telegram 找 @BotFather 创建机器人获得）</label><input id="s-tgt" placeholder="${s.tgToken?'已配置（留空不修改）':'粘贴 Token'}">
+  <div class="two"><div><label>频道（如 @zhiji_news，需先把机器人设为频道管理员）</label><input id="s-tgc" value="${esc(s.tgChat||'')}"></div><div><label>每天最多发几条</label><input id="s-tgm" type="number" value="${s.tgMax||20}"></div></div>
+  <div class="row" style="margin-top:8px"><button class="b" id="tg-test">发送测试消息</button><span class="small muted">需同时填写下方「网站地址」，帖子里的链接才能打开</span></div>
   <h3 style="margin-top:18px">手续费与邀请返佣（虚拟积分）</h3>
   <div class="two"><div><label>交易手续费率（0.01 = 1%）</label><input id="s-fee" type="number" step="0.001" value="${o.fees.rate}"></div><div><label>返给邀请人的比例（0.3 = 30%）</label><input id="s-ref" type="number" step="0.05" value="${o.fees.ref}"></div></div>
   <label>好友首次交易奖励给邀请人（积分）</label><input id="s-rb" type="number" value="${o.fees.bonus}">
   <h3 style="margin-top:18px">网站</h3><label>网站名称</label><input id="s-sn" value="${esc(s.siteName)}">
   <label>网站地址（绑定域名后填写，例如 https://example.com，用于 SEO）</label><input id="s-su" value="${esc(s.siteUrl)}" placeholder="留空则使用访问地址"></div></div>
   <button class="b p" id="s-go">保存设置</button>`;
-  $('#s-go').onclick=async()=>{const b={feeRate:+$('#s-fee').value,refRate:+$('#s-ref').value,refBonus:+$('#s-rb').value,dailyQuota:+$('#s-dq').value,footballMax:+$('#s-fm').value,esportsMax:+$('#s-em').value,esportsTier:$('#s-et').value,crypto:$('#s-cr').checked,fetchIntervalMin:+$('#s-fi').value,maxAnalyzePerCycle:+$('#s-ma').value,autoApproveLow:$('#s-aa').checked,siteName:$('#s-sn').value.trim()||'知几',siteUrl:$('#s-su').value.trim()};
-    if($('#s-fb').value.trim())b.footballKey=$('#s-fb').value.trim();if($('#s-es').value.trim())b.esportsKey=$('#s-es').value.trim();
+  $('#tg-test').onclick=async()=>{try{await api('tgtest',{});toast('已发送，去频道看看')}catch(e){toast(e.message)}};
+  $('#s-go').onclick=async()=>{const b={tgChat:$('#s-tgc').value.trim(),tgMax:+$('#s-tgm').value,feeRate:+$('#s-fee').value,refRate:+$('#s-ref').value,refBonus:+$('#s-rb').value,dailyQuota:+$('#s-dq').value,footballMax:+$('#s-fm').value,esportsMax:+$('#s-em').value,esportsTier:$('#s-et').value,crypto:$('#s-cr').checked,fetchIntervalMin:+$('#s-fi').value,maxAnalyzePerCycle:+$('#s-ma').value,autoApproveLow:$('#s-aa').checked,siteName:$('#s-sn').value.trim()||'知几',siteUrl:$('#s-su').value.trim()};
+    if($('#s-tgt').value.trim())b.tgToken=$('#s-tgt').value.trim();if($('#s-fb').value.trim())b.footballKey=$('#s-fb').value.trim();if($('#s-es').value.trim())b.esportsKey=$('#s-es').value.trim();
     try{await api('settings',b);toast('已保存');if(b.footballKey||b.esportsKey){toast('已保存，正在同步赛程…');await api('sources',{})}render()}catch(e){toast(e.message)}}}
 let PR=null;
 const dt=(t)=>t?new Date(t-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10):'';

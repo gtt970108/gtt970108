@@ -231,10 +231,68 @@ class Football {
 const ESPN_LEAGUES = [
   { key: 'nba', path: 'basketball/nba', name: 'NBA', zh: 'NBA 篮球' },
   { key: 'nfl', path: 'football/nfl', name: 'NFL', zh: 'NFL 橄榄球' },
-  { key: 'nhl', path: 'hockey/nhl', name: 'NHL', zh: 'NHL 冰球' }
+  { key: 'nhl', path: 'hockey/nhl', name: 'NHL', zh: 'NHL 冰球' },
+  { key: 'mlb', path: 'baseball/mlb', name: 'MLB', zh: 'MLB 棒球' }
 ];
 class UsSports {
   constructor(engine, log) { this.e = engine; this.log = log; this.err = ''; this.last = 0; }
+  // UFC：每场赛事的主赛（最后 5 场对决）各开一个「谁会赢」，比赛前 7 天内开盘
+  async ufc(settings) {
+    if (settings.ufc === false) return 0;
+    let made = 0;
+    const j = await getJSON('https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard');
+    for (const ev of j.events || []) {
+      const cs = ev.competitions || [];
+      cs.forEach((c, k) => {
+        const main = k >= cs.length - 5, A = c.competitors && c.competitors[0], B = c.competitors && c.competitors[1];
+        if (!A || !B) return;
+        const id = 'ufc' + c.id, m = this.e.get(id), st = (c.status && c.status.type) || {}, start = Date.parse(c.date || ev.date);
+        const nm = (x) => x.athlete.displayName, img = (x) => (x.athlete.headshot && x.athlete.headshot.href) || (x.athlete.flag && x.athlete.flag.href) || '';
+        if (!m) {
+          if (!main || st.state !== 'pre' || start - now() < 30 * 60e3 || start - now() > 7 * DAY) return;
+          const isMainEvent = k === cs.length - 1;
+          this.e.createMarket({ id, title: `UFC：${nm(A)} vs ${nm(B)}，谁会赢？`, cat: '体育', outcomes: [`${nm(A)} 胜`, `${nm(B)} 胜`], p: [0.5, 0.5], closeAt: start, b: 200, featured: isMainEvent,
+            desc: `${ev.name}${isMainEvent ? ' 主赛' : ''}，${(c.type && c.type.abbreviation) || ''} 级别对决，开赛时间 ${bjLabel(start)}（北京时间）。`,
+            rules: '以 UFC 官方判定结果为准（KO/TKO、降服、判定均算胜）。平局、无效比赛或比赛取消，按成本退款。', source: 'ESPN / UFC 官方',
+            auto: { kind: 'us', meta: { league: 'UFC', evId: ev.id, home: nm(A), away: nm(B), logos: [img(A), img(B)], emblem: '' } } });
+          made++; return;
+        }
+        if (m.status === 'resolved') return;
+        if (st.state === 'in' && m.status === 'open') this.e.close(m);
+        if (st.state === 'post' && st.completed) { const w = A.winner ? 0 : B.winner ? 1 : -1; this.e.resolve(m, w, w === -1 ? '平局或无效比赛，按成本退款' : 'UFC 官方结果'); this.log(`[UFC] 结算 ${m.title}`); }
+        if (['STATUS_CANCELED', 'STATUS_POSTPONED'].includes(st.name)) this.e.resolve(m, -1, '比赛取消，按成本退款');
+      });
+    }
+    return made;
+  }
+  // F1：每站正赛冠军（热门车手 + 其他车手），比赛前 7 天内开盘
+  async f1(settings) {
+    if (settings.f1 === false) return 0;
+    let made = 0;
+    const j = await getJSON('https://site.api.espn.com/apis/site/v2/sports/racing/f1/scoreboard');
+    const FAV = ['Max Verstappen', 'Lando Norris', 'Oscar Piastri', 'Charles Leclerc', 'George Russell', 'Lewis Hamilton'];
+    for (const ev of j.events || []) {
+      const race = (ev.competitions || []).find((c) => /race/i.test((c.type && c.type.abbreviation) || '')) || (ev.competitions || []).slice(-1)[0];
+      if (!race) continue;
+      const id = 'f1' + race.id, m = this.e.get(id), st = (race.status && race.status.type) || {}, start = Date.parse(race.date || ev.date);
+      if (!m) {
+        if (st.state !== 'pre' || start - now() < 30 * 60e3 || start - now() > 7 * DAY) continue;
+        const names = (race.competitors || []).map((x) => x.athlete && x.athlete.displayName).filter(Boolean);
+        const favs = FAV.filter((n) => !names.length || names.includes(n)).slice(0, 6);
+        this.e.createMarket({ id, title: `F1 ${ev.name}：谁会赢得正赛冠军？`, cat: '体育', outcomes: favs.concat(['其他车手']), p: favs.map(() => 0.85 / favs.length).concat([0.15]), closeAt: start, b: 260, featured: true,
+          desc: `一级方程式 ${ev.name}，正赛发车时间 ${bjLabel(start)}（北京时间）。`, rules: '以国际汽联公布的正赛最终名次为准（含赛后判罚）。比赛取消按成本退款。', source: 'ESPN / FIA 官方',
+          auto: { kind: 'us', meta: { league: 'F1', evId: ev.id, logos: null, emblem: '' } } });
+        made++; continue;
+      }
+      if (m.status === 'resolved') continue;
+      if (st.state === 'in' && m.status === 'open') this.e.close(m);
+      if (st.state === 'post' && st.completed) {
+        const win = (race.competitors || []).find((x) => x.winner) || (race.competitors || []).find((x) => x.order === 1);
+        if (win) { const n = win.athlete.displayName; let w = m.outcomes.indexOf(n); if (w < 0) w = m.outcomes.length - 1; this.e.resolve(m, w, '冠军：' + n); this.log(`[F1] 结算 ${m.title} → ${n}`); }
+      }
+    }
+    return made;
+  }
   async run(settings) {
     if (settings.usSports === false) return;
     const ymd = (t) => new Date(t - 5 * HOUR).toISOString().slice(0, 10).replace(/-/g, ''); // 美东日期
@@ -276,6 +334,7 @@ class UsSports {
           }
         }
       }
+      made += await this.ufc(settings) + await this.f1(settings);
       this.err = ''; this.last = now();
       if (made) this.log(`[美职联赛] 新增 ${made} 场`);
     } catch (e) { this.err = e.message; this.log('[美职联赛] ' + e.message); }

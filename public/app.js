@@ -58,7 +58,7 @@ if (LANG !== 'zh') {
 const INIT = window.__INIT__ || {};
 const COLORS = ['#2f6bff', '#12a150', '#f59e0b', '#e11d74', '#7c3aed', '#0891b2', '#ea580c', '#64748b'];
 const CATS = ['加密货币', '体育', '电竞', '科技', '经济', '娱乐', '国际', '热点'];
-const NEWS_CATS = ['热点', '国际', '科技', '经济', '娱乐', '体育', '电竞', '加密货币'];
+const NEWS_CATS = ['热点', '国际', '地缘政治', '科技', '经济', '娱乐', '体育', '电竞', '加密货币'];
 
 /* ---------- 格式 ---------- */
 const fmt = (n) => { n = +n || 0; const a = Math.abs(n); if (LANG !== 'zh') return a >= 1e4 ? new Intl.NumberFormat(LOCALE, { notation: 'compact', maximumFractionDigits: 1 }).format(n) : n.toLocaleString(LOCALE, { maximumFractionDigits: a < 100 ? 1 : 0 }); if (a >= 1e8) return (n / 1e8).toFixed(1) + '亿'; if (a >= 1e4) return (n / 1e4).toFixed(1) + '万'; return n.toLocaleString('zh-CN', { maximumFractionDigits: a < 100 ? 1 : 0 }); };
@@ -172,8 +172,8 @@ function header() {
     <a href="/portfolio" data-link class="user-chip hide-m">${avatar(ME.name)}<span class="small">${esc(ME.name)}</span></a>`
     : `<button class="btn btn-primary" data-act="join">免费领 1,000 积分</button>`;
   $$('[data-r]').forEach((a) => a.classList.toggle('on', a.dataset.r === R.name || (a.dataset.r === 'news' && (R.name === 'newsm' || R.name === 'feed'))));
-  const MAIN = [['热门', '/', '🔥'], ['体育', '/c/' + encodeURIComponent('体育'), '⚽'], ['电竞', '/c/' + encodeURIComponent('电竞'), '🎮'], ['加密货币', '/c/' + encodeURIComponent('加密货币'), '₿'], ['新闻', '/news', '📰']];
-  const curMain = R.name === 'home' ? '热门' : R.name === 'newsm' || R.name === 'feed' || R.name === 'article' || (R.name === 'cat' && !['体育', '电竞', '加密货币'].includes(R.cat)) ? '新闻' : R.name === 'cat' ? R.cat : '';
+  const MAIN = [['热门', '/', '🔥'], ['体育', '/c/' + encodeURIComponent('体育'), '⚽'], ['电竞', '/c/' + encodeURIComponent('电竞'), '🎮'], ['加密货币', '/c/' + encodeURIComponent('加密货币'), '₿'], ['地缘政治', '/c/' + encodeURIComponent('地缘政治'), '🌍'], ['新闻', '/news', '📰']];
+  const curMain = R.name === 'home' ? '热门' : R.name === 'newsm' || R.name === 'feed' || R.name === 'article' || (R.name === 'cat' && !['体育', '电竞', '加密货币', '地缘政治'].includes(R.cat)) ? '新闻' : R.name === 'cat' ? R.cat : '';
   $('#catbar').innerHTML = MAIN.map(([c, href, ic]) => `<a href="${href}" data-link class="main ${curMain === c ? 'on' : ''}"><span class="mi">${ic}</span>${c}</a>`).join('');
 }
 
@@ -183,6 +183,7 @@ function parse(path) {
   path = stripLang(decodeURIComponent(path)); let m;
   if (path === '/' || path === '') return { name: 'home' };
   if ((m = path.match(/^\/c\/([^/]+)/))) return { name: 'cat', cat: m[1] };
+  if ((m = path.match(/^\/s\/([a-z0-9]+)/))) return { name: 'cat', cat: '体育', sport: m[1] };
   if ((m = path.match(/^\/m\/([a-z0-9]+)/i))) return { name: 'market', id: m[1] };
   if ((m = path.match(/^\/news\/feed(?:\/([^/]+))?/))) return { name: 'feed', cat: m[1] || '' };
   if (/^\/news\/?$/.test(path)) return { name: 'newsm' };
@@ -386,8 +387,8 @@ async function viewHome(app) {
     <div class="prices" id="prices"></div><div id="tick"></div>
     <div class="home"><div class="home-main">${cat ? '' : '<div id="hero"></div>'}
       ${cat ? '' : '<div id="boards"></div>'}
-${cat ? `      ${SUBS[cat] ? `<div class="chips nchips">${SUBS[cat].map(([t], k) => `<button class="fchip ${(UI.sub || 0) === k ? 'on' : ''}" data-sub="${k}">${t}</button>`).join('')}</div>` : ''}
-      <div class="sec-h"><h2>${cat ? esc(cat) + '预测' : '全部市场'}</h2><div class="row">
+${cat ? `      ${cat === '体育' ? '<div class="sportbar" id="sportbar"></div>' : ''}${SUBS[cat] ? `<div class="chips nchips">${SUBS[cat].map(([t], k) => `<button class="fchip ${(UI.sub || 0) === k ? 'on' : ''}" data-sub="${k}">${t}</button>`).join('')}</div>` : ''}
+      <div class="sec-h"><h2>${R.sport ? esc(({ football: '足球', basketball: '篮球', nfl: '橄榄球', hockey: '冰球', baseball: '棒球', ufc: '格斗', f1: '赛车', tennis: '网球', golf: '高尔夫', cricket: '板球' })[R.sport] || '') + '预测' : cat ? esc(cat) + '预测' : '全部市场'}</h2><div class="row">
         <select id="status"><option value="open">进行中</option><option value="resolved">已结算</option></select>
         <select id="sort"><option value="hot">最热门</option><option value="vol">交易量最高</option><option value="new">最新上线</option><option value="end">即将截止</option></select></div></div>
       <div id="lgrid"><div class="grid">${Array.from({ length: 6 }, () => '<div class="card skel" style="height:190px"></div>').join('')}</div></div>
@@ -395,21 +396,22 @@ ${cat ? `      ${SUBS[cat] ? `<div class="chips nchips">${SUBS[cat].map(([t], k)
   if ($('#status')) { $('#status').value = UI.status; $('#sort').value = UI.sort;
   $('#status').onchange = (e) => { UI.status = e.target.value; loadGrid(); };
   $('#sort').onchange = (e) => { UI.sort = e.target.value; loadGrid(); }; }
+  if (cat === '体育') api('/api/sports').then((sp) => { const el = $('#sportbar'); if (!el) return; el.innerHTML = `<a href="/c/${encodeURIComponent('体育')}" data-link class="sp ${!R.sport ? 'on' : ''}"><span>🏆</span>全部</a>` + sp.map((x) => `<a href="/s/${x.key}" data-link class="sp ${R.sport === x.key ? 'on' : ''}"><span>${x.ic}</span>${esc(x.zh)}<small>${x.n || ''}</small></a>`).join(''); }).catch(() => {});
   const [home] = await Promise.all([api('/api/home'), loadGrid()]);
   HOME = home; renderPrices(home.prices); renderTicker(home.trades); renderSide(home);
   if (!cat) { renderHero(); renderBoards(); }
 }
 const SUBS = {
-  '体育': [['全部', {}], ['⚽ 足球', { kind: 'football' }], ['🏀 NBA', { q: 'NBA：' }], ['🏈 NFL', { q: 'NFL：' }], ['🏒 NHL', { q: 'NHL：' }]],
   '电竞': [['全部', {}], ['CS2', { q: 'CS2' }], ['Dota 2', { q: 'Dota 2' }], ['英雄联盟', { q: '英雄联盟' }], ['无畏契约', { q: '无畏契约' }]],
   '加密货币': [['全部', {}], ['BTC', { q: 'BTC' }], ['ETH', { q: 'ETH' }], ['SOL', { q: 'SOL' }], ['BNB', { q: 'BNB' }], ['XRP', { q: 'XRP' }], ['DOGE', { q: 'DOGE' }]]
 };
 async function loadGrid() {
   const g = $('#lgrid'); if (!g) return;
   const qs = new URLSearchParams({ sort: UI.sort, status: UI.status, limit: 60 }); if (R.cat) qs.set('cat', R.cat); if (UI.q) qs.set('q', UI.q);
+  if (R.sport) qs.set('sport', R.sport);
   const sub = R.cat && SUBS[R.cat] && SUBS[R.cat][UI.sub || 0]; if (sub) for (const [k, v] of Object.entries(sub[1])) if (!(k === 'q' && UI.q)) qs.set(k, v);
   const L = await api('/api/markets?' + qs);
-  g.innerHTML = L.items.length ? `<div class="grid">${L.items.map(card).join('')}</div>` : `<div class="card empty-state">${UI.q ? '没有找到“' + esc(UI.q) + '”相关的市场' : '这里暂时还没有市场'}</div>`;
+  g.innerHTML = L.items.length ? `<div class="grid">${L.items.map(card).join('')}</div>` : `<div class="card empty-state">${UI.q ? '没有找到“' + esc(UI.q) + '”相关的市场' : R.sport ? '目前是休赛期或近期没有比赛，赛季开始后会自动开盘' : '这里暂时还没有市场'}</div>`;
 }
 async function renderBoards() {
   const el = $('#boards'); if (!el) return;
@@ -783,7 +785,7 @@ const mLink = (n) => n.mid ? `<a class="nmk" href="/m/${n.mid}/${encodeURICompon
 function newsTabs(on) {
   return `<div class="news-head"><h1>📰 新闻</h1><div class="seg"><a href="/news" data-link class="${on === 'm' ? 'on' : ''}">📊 新闻预测</a><a href="/news/feed" data-link class="${on === 'feed' ? 'on' : ''}">📰 新闻资讯</a></div></div>`;
 }
-const NEWSM_CATS = ['热点', '国际', '科技', '经济', '娱乐', '其他'];
+const NEWSM_CATS = ['热点', '国际', '地缘政治', '科技', '经济', '娱乐', '其他'];
 async function viewNewsMarkets(app) {
   const c = new URLSearchParams(location.search).get('c') || '';
   const qs = new URLSearchParams({ group: 'news', sort: UI.sort, status: UI.status, limit: 60 }); if (c) qs.set('cat', c);

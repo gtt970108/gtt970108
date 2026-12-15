@@ -524,3 +524,6 @@ a.card,.mcard{color:inherit}
 .tlabel{display:inline-block;font-size:12px;font-weight:700;background:rgba(255,255,255,.2);padding:3px 10px;border-radius:999px}
 .topic-hero h1{font-size:30px;margin:10px 0 8px}.topic-hero p{opacity:.9;line-height:1.7;margin:0}
 .sponsor{display:inline-flex;align-items:center;gap:8px;margin-top:14px;background:rgba(255,255,255,.15);color:#fff;padding:6px 12px;border-radius:999px;font-size:13px}.sponsor img{height:20px}
+.sportbar{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding:2px 0 14px}.sportbar::-webkit-scrollbar{display:none}
+.sp{flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:74px;padding:10px 8px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-size:13px;font-weight:600;color:var(--text);position:relative}
+.sp span{font-size:24px;line-height:1}.sp small{position:absolute;top:6px;right:8px;font-size:10px;color:var(--muted)}.sp.on{border-color:var(--accent);background:var(--accent-bg);color:var(--accent)}
