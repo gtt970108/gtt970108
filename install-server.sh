@@ -62,7 +62,7 @@ mkdir -p "$APP/data" "$APP/public"
 [ -f "$APP/data/news.json" ] && [ ! -f "$APP/data/news.v1.bak" ] && cp "$APP/data/news.json" "$APP/data/news.v1.bak"
 cp "$SRC/server.js" "$SRC/engine.js" "$SRC/sources.js" "$SRC/i18n.js" "$APP/"
 rm -f "$APP/public/index.html"
-cp "$SRC/public/app.js" "$SRC/public/app.css" "$SRC/public/admin.html" "$SRC/public/favicon.svg" "$APP/public/"
+cp "$SRC"/public/* "$APP/public/"
 
 echo "==> 4/6 生成配置（已存在则保留）"
 if [ ! -f "$APP/config.json" ]; then

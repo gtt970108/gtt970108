@@ -42,6 +42,7 @@ function lgOf(m) {
 class Engine {
   constructor(dir) {
     this.file = path.join(dir, 'db.json');
+    this.conf = { fee: 0.01, ref: 0.3, bonus: 100 };
     this.db = { users: {}, markets: {}, pos: {}, trades: [], ledger: {}, settings: {}, meta: {} };
     try { Object.assign(this.db, JSON.parse(fs.readFileSync(this.file, 'utf8'))); } catch (e) { /* 首次运行 */ }
     this.dirty = false;
@@ -70,10 +71,12 @@ class Engine {
       if (!this.db.users[id]) this.db.users[id] = { id, name, bot: true, balance: 5000, created: now() };
     });
   }
-  createUser() {
+  createUser(ref) {
     const id = 'u' + uid(5);
     const token = uid(24);
     const u = { id, name: '用户' + id.slice(-4).toUpperCase(), token, balance: START_BALANCE, created: now(), lastBonus: '' };
+    const inv = ref && this.db.users[ref];
+    if (inv && !inv.bot) u.ref = inv.id;
     this.db.users[id] = u;
     this.led(id, '注册奖励', START_BALANCE);
     this.touch();
@@ -99,9 +102,11 @@ class Engine {
     if (u.lastBonus === d) throw new Error('今天已经签到过了');
     u.lastBonus = d; u.balance += DAILY_BONUS; this.led(u.id, '每日签到', DAILY_BONUS); this.touch();
   }
-  led(id, text, amt) {
+  led(id, text, amt, merge) {
     if (!this.db.users[id] || this.db.users[id].bot || Math.abs(amt) < 0.005) return;
     const L = (this.db.ledger[id] = this.db.ledger[id] || []);
+    // 同类小额流水（如邀请返佣）一小时内合并成一条
+    if (merge && L[0] && L[0].text === text && now() - L[0].t < 3600e3) { L[0].amt = Math.round((L[0].amt + amt) * 100) / 100; L[0].bal = Math.round(this.db.users[id].balance * 100) / 100; L[0].t = now(); return; }
     L.unshift({ t: now(), text, amt: Math.round(amt * 100) / 100, bal: Math.round(this.db.users[id].balance * 100) / 100 });
     if (L.length > 200) L.length = 200;
   }
@@ -139,6 +144,17 @@ class Engine {
   }
   posOf(uidv, mid) { return (this.db.pos[uidv] && this.db.pos[uidv][mid]) || null; }
 
+  /* ---------- 手续费与邀请返佣（全部是虚拟积分） ---------- */
+  feeOf(u, amt) { return u.bot ? 0 : Math.round(amt * (this.conf.fee || 0) * 100) / 100; }
+  payFee(u, fee, vol) {
+    u.vol = (u.vol || 0) + vol; u.fees = (u.fees || 0) + fee;
+    const inv = u.ref && this.db.users[u.ref];
+    if (!inv) return;
+    const c = Math.round(fee * (this.conf.ref || 0) * 100) / 100;
+    if (c > 0) { inv.balance += c; inv.refEarned = (inv.refEarned || 0) + c; u.refGiven = (u.refGiven || 0) + c; this.led(inv.id, '邀请返佣', c, true); }
+    // 被邀请人累计交易满 50 积分：邀请人获得一次性奖励
+    if (!u.refBonusDone && u.vol >= 50 && this.conf.bonus > 0) { u.refBonusDone = 1; inv.balance += this.conf.bonus; inv.refEarned = (inv.refEarned || 0) + this.conf.bonus; this.led(inv.id, `邀请奖励 · ${u.name} 完成首次交易`, this.conf.bonus); }
+  }
   buy(u, m, i, X, t = now()) {
     X = Math.round(Number(X) * 100) / 100;
     if (!this.tradable(m, t)) throw new Error('这个市场已停止交易');
@@ -146,18 +162,20 @@ class Engine {
     if (!(X >= 1)) throw new Error('最少买 1 积分');
     if (X > u.balance + 1e-9) throw new Error('积分不足');
     if (X > 100000) throw new Error('单笔太大');
-    const sh = sharesFor(m, i, X);
+    const fee = this.feeOf(u, X), net = X - fee;
+    const sh = sharesFor(m, i, net);
     const avg = X / sh;
     m.q[i] += sh; m.volume += X;
     u.balance -= X;
+    if (!u.bot) this.payFee(u, fee, X);
     const P = (this.db.pos[u.id] = this.db.pos[u.id] || {});
     const pm = (P[m.id] = P[m.id] || {});
     if (!pm[i]) { pm[i] = { sh: 0, cost: 0 }; m.traders = (m.traders || 0) + (Object.keys(pm).length === 1 ? 1 : 0); }
     pm[i].sh += sh; pm[i].cost += X;
     this.pushHist(m, t);
     this.led(u.id, `买入「${m.outcomes[i]}」· ${m.title}`, -X);
-    this.logTrade({ t, uid: u.id, name: u.name, bot: !!u.bot, mid: m.id, i, side: 'buy', amt: X, sh, avg });
-    return { shares: sh, avg, cost: X };
+    this.logTrade({ t, uid: u.id, name: u.name, bot: !!u.bot, mid: m.id, i, side: 'buy', amt: X, sh, avg, fee });
+    return { shares: sh, avg, cost: X, fee };
   }
   sell(u, m, i, sh, t = now()) {
     if (!this.tradable(m, t)) throw new Error('这个市场已停止交易');
@@ -168,16 +186,17 @@ class Engine {
     if (!(sh > 0)) throw new Error('请输入份额');
     if (Math.abs(sh - p.sh) < 1e-3) sh = p.sh;
     if (sh > p.sh + 1e-6) throw new Error('持有份额不足');
-    const got = proceedsFor(m, i, sh);
-    m.q[i] -= sh; m.volume += got;
+    const gross = proceedsFor(m, i, sh), fee = this.feeOf(u, gross), got = gross - fee;
+    m.q[i] -= sh; m.volume += gross;
     u.balance += got;
+    if (!u.bot) this.payFee(u, fee, gross);
     p.cost *= 1 - sh / p.sh; p.sh -= sh;
     if (p.sh < 1e-6) delete pm[i];
     if (!Object.keys(pm).length) delete this.db.pos[u.id][m.id];
     this.pushHist(m, t);
     this.led(u.id, `卖出「${m.outcomes[i]}」· ${m.title}`, got);
-    this.logTrade({ t, uid: u.id, name: u.name, bot: !!u.bot, mid: m.id, i, side: 'sell', amt: got, sh, avg: got / sh });
-    return { got, avg: got / sh };
+    this.logTrade({ t, uid: u.id, name: u.name, bot: !!u.bot, mid: m.id, i, side: 'sell', amt: got, sh, avg: got / sh, fee });
+    return { got, avg: got / sh, fee };
   }
   logTrade(tr) {
     tr.amt = Math.round(tr.amt * 100) / 100;

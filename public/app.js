@@ -18,6 +18,7 @@ const stripLang = (p) => p.replace(/^\/(en|tw|es|pt|id|ja|ko)(?=\/|$)/, '') || '
   const want = saved || (() => { const n = (navigator.language || 'zh').toLowerCase(); if (n.startsWith('zh')) return 'zh'; /* 中文浏览器（含繁体）默认留在简体，用户可手动切换 */ const b = n.slice(0, 2); return LANGS[b] ? b : b === 'ms' ? 'id' : 'en'; })();
   if (!saved && want !== LANG && LANGS[want] && !/bot|spider|crawl/i.test(navigator.userAgent)) { try { localStorage.setItem('pm-lang', want); } catch (e) { /* 忽略 */ } location.replace((want === 'zh' ? '' : '/' + want) + stripLang(location.pathname) + location.search); }
 })();
+try { const rf = new URLSearchParams(location.search).get('ref'); if (rf && /^u[a-z0-9]{3,12}$/i.test(rf)) localStorage.setItem('pm-ref', rf); } catch (e) { /* 忽略 */ }
 const HANRE = /[\u3400-\u9fff]/;
 const TR = { dict: {}, pending: new Set(), timer: 0, retry: 0, raf: 0 };
 try { Object.assign(TR.dict, JSON.parse(localStorage.getItem('pm-i18n-' + LANG) || '{}')); } catch (e) { /* 忽略 */ }
@@ -119,7 +120,8 @@ let ME = null;
 async function loadMe() { if (!TOKEN) return; try { ME = await api('/api/me'); } catch (e) { if (e.status === 401) { TOKEN = ''; try { localStorage.removeItem('pm-token'); } catch (x) { /* 忽略 */ } } } }
 async function ensureUser() {
   if (ME) return ME;
-  const j = await api('/api/user', {});
+  let ref = ''; try { ref = localStorage.getItem('pm-ref') || ''; } catch (e) { /* 忽略 */ }
+  const j = await api('/api/user', { ref });
   TOKEN = j.token; try { localStorage.setItem('pm-token', TOKEN); } catch (e) { /* 忽略 */ }
   ME = j.me; header(); toast('已领取 1,000 积分，开始预测吧！');
   return ME;
@@ -142,7 +144,7 @@ function shell() {
     <a class="logo" href="/" data-link><span class="logo-mark">知</span>${esc(SITE.name)}<i>预测市场</i></a>
     <input id="search" type="search" placeholder="搜索比特币、球队、游戏…" autocomplete="off">
     <nav class="nav" id="nav">
-      <a href="/" data-link data-r="home">市场</a><a href="/news" data-link data-r="news">新闻</a><a href="/leaders" data-link data-r="leaders">排行榜</a>
+      <a href="/" data-link data-r="home">市场</a><a href="/news" data-link data-r="news">新闻</a><a href="/leaders" data-link data-r="leaders">排行榜</a><a href="/invite" data-link data-r="invite">🎁 邀请返佣</a>
       <a href="/activity" data-link data-r="activity">动态</a><a href="/portfolio" data-link data-r="portfolio">持仓</a>
     </nav>
     <button class="langbtn" data-act="lang" title="Language">🌐 <span>${esc(LANGS[LANG])}</span></button>
@@ -187,7 +189,8 @@ function parse(path) {
   if ((m = path.match(/^\/n\/([a-f0-9]+)/))) return { name: 'article', id: m[1] };
   if ((m = path.match(/^\/news\/([^/]+)/))) return { name: 'feed', cat: m[1] };
   const k = path.replace(/^\//, '').replace(/\/$/, '');
-  return ['portfolio', 'leaders', 'activity', 'wallet', 'about'].includes(k) ? { name: k } : { name: '404' };
+  if ((m = path.match(/^\/t\/([a-z0-9-]+)/))) return { name: 'topic', slug: m[1] };
+  return ['portfolio', 'leaders', 'activity', 'wallet', 'about', 'invite'].includes(k) ? { name: k } : { name: '404' };
 }
 function go(path, replace) {
   if (LPFX && !path.startsWith(LPFX + '/') && path !== LPFX) path = LPFX + (path.startsWith('/') ? path : '/' + path); if (replace) history.replaceState({}, '', path); else history.pushState({}, '', path); route(true); }
@@ -208,8 +211,11 @@ async function route(scroll) {
     else if (R.name === 'leaders') await viewLeaders(app);
     else if (R.name === 'activity') await viewActivity(app);
     else if (R.name === 'about') viewAbout(app);
+    else if (R.name === 'invite') await viewInvite(app);
+    else if (R.name === 'topic') await viewTopic(app);
     else app.innerHTML = '<div class="card empty-state"><h2>页面不存在</h2><a class="btn" href="/" data-link>返回首页</a></div>';
   } catch (e) { app.innerHTML = `<div class="card empty-state">加载失败：${esc(e.message)}<br><br><button class="btn" onclick="location.reload()">重试</button></div>`; }
+  placeAds();
   if (R.name === 'market' && CUR) document.title = `${CUR.title} - ${SITE.name}预测市场`;
   else if (R.name === 'feed') document.title = `${R.cat || '全球'}新闻资讯 - ${SITE.name}预测市场`;
   else if (R.name === 'newsm') document.title = `新闻预测 - ${SITE.name}预测市场`;
@@ -327,6 +333,7 @@ async function loadFeed(append) {
   const L = await api('/api/markets?' + qs);
   const html = L.items.map(card).join('');
   el.innerHTML = append ? el.innerHTML + html : html || '<div class="card empty-state">暂无市场</div>';
+  placeAds();
   FRONT.offset += L.items.length;
   const mb = $('#more'); if (mb) mb.style.display = FRONT.offset < L.total ? '' : 'none';
 }
@@ -450,7 +457,7 @@ const PC = { el: null, m: null, tf: '1h', type: 'line', data: [], view: null, ra
 function pcCountdown(t) { const s = Math.max(0, Math.floor((t - now()) / 1000)); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), mi = Math.floor(s % 3600 / 60), se = s % 60, z = (x) => String(x).padStart(2, '0'); return (d ? d + '天 ' : '') + z(h) + ':' + z(mi) + ':' + z(se); }
 function pcHTML(m) {
   const meta = m.meta || {}, sym = meta.sym || m.sym;
-  return `<div class="pc" id="pc">
+  return `<div class="pcx" id="pc">
     <div class="pc-top">
       <div class="pc-coin"><img src="${COINIMG(sym)}" alt="" onerror="this.remove()"><div><div class="pc-sym">${esc(sym)} / USDT <span class="pc-live"><i></i>实时</span></div><div class="pc-price num" id="pc-price">—</div></div></div>
       <div class="pc-kpis">${meta.strike ? `<div class="kpi"><span>目标价</span><b class="num">$${fmtPrice(meta.strike)}</b></div><div class="kpi" id="pc-gap"><span>距离目标</span><b class="num">—</b></div>` : ''}<div class="kpi"><span>本区间涨跌</span><b class="num" id="pc-chg">—</b></div><div class="kpi"><span>距截止</span><b class="num" id="pc-cd">${pcCountdown(m.closeAt)}</b></div></div>
@@ -556,6 +563,75 @@ function pcMount(m) {
   pcLoad();
 }
 window.addEventListener('resize', () => { if (document.getElementById('pc-cv')) pcDraw(); });
+/* ---------- 概率走势图（canvas，平滑曲线 + 悬停查看） ---------- */
+const QC = { hover: null, m: null };
+function qcSeries(m) {
+  let h = (m.hist || []).slice(); if (!h.length) return [];
+  const tEnd = Math.max(h[h.length - 1][0], now());
+  const t0 = UI.range === '1h' ? tEnd - HOUR : UI.range === '1d' ? tEnd - DAY : UI.range === '1w' ? tEnd - 7 * DAY : h[0][0];
+  const before = h.filter((x) => x[0] < t0).pop(); h = h.filter((x) => x[0] >= t0); if (before) h.unshift([t0, ...before.slice(1)]);
+  h.push([tEnd, ...m.p]);
+  // 按时间分桶取平均，去掉噪音，最多 160 个点
+  const N = 160, step = Math.max(1, (tEnd - h[0][0]) / N), out = [];
+  let b = null;
+  for (const x of h) { const k = Math.floor((x[0] - h[0][0]) / step); if (!b || b.k !== k) { if (b) out.push([b.t, ...b.s.map((v) => v / b.n)]); b = { k, t: x[0], s: x.slice(1).map(Number), n: 1 }; } else { b.s = b.s.map((v, i) => v + Number(x[i + 1])); b.n++; b.t = x[0]; } }
+  if (b) out.push([b.t, ...b.s.map((v) => v / b.n)]);
+  out[out.length - 1] = [tEnd, ...m.p];
+  return out;
+}
+function qcDraw() {
+  const cv = document.getElementById('qc-cv'), m = QC.m; if (!cv || !m) return;
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; if (!W) return;
+  if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const d = qcSeries(m); if (d.length < 2) return;
+  const css = getComputedStyle(document.body), cMuted = css.getPropertyValue('--muted').trim() || '#64748b', cLine = css.getPropertyValue('--line').trim() || '#e5e7eb';
+  const padL = 6, padR = 64, padT = 14, padB = 24, cw = W - padL - padR, ch = H - padT - padB;
+  const t0 = d[0][0], t1 = d[d.length - 1][0], X = (t) => padL + cw * (t - t0) / Math.max(1, t1 - t0), Y = (v) => padT + ch * (1 - v);
+  g.font = '11px ui-sans-serif,system-ui'; g.textBaseline = 'middle';
+  for (const v of [0, 0.25, 0.5, 0.75, 1]) { g.strokeStyle = cLine; g.setLineDash(v % 1 ? [2, 4] : []); g.beginPath(); g.moveTo(padL, Y(v)); g.lineTo(padL + cw, Y(v)); g.stroke(); g.setLineDash([]); g.fillStyle = cMuted; g.fillText(v * 100 + '%', padL + cw + 34, Y(v)); }
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  const tl = (t) => { const x = new Date(t); return t1 - t0 > 2 * DAY ? `${x.getMonth() + 1}/${x.getDate()}` : x.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }); };
+  for (let i = 0; i <= 4; i++) { const t = t0 + (t1 - t0) * i / 4; g.fillStyle = cMuted; g.fillText(tl(t), Math.min(padL + cw - 24, Math.max(padL + 24, X(t))), H - 6); }
+  g.textAlign = 'left';
+  const binary = m.type === 'binary';
+  const idx = binary ? [0] : m.p.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 5).map((x) => x[1]);
+  const color = (i) => binary ? '#2f6bff' : COLORS[i % 8];
+  const labels = [];
+  for (const i of idx) {
+    const pts = d.map((x) => [X(x[0]), Y(x[i + 1])]);
+    const path = () => { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let k = 1; k < pts.length; k++) { const [x0, y0] = pts[k - 1], [x1, y1] = pts[k], mx = (x0 + x1) / 2; g.bezierCurveTo(mx, y0, mx, y1, x1, y1); } };
+    if (binary || idx.length === 1) { const gr = g.createLinearGradient(0, padT, 0, padT + ch); gr.addColorStop(0, 'rgba(47,107,255,.22)'); gr.addColorStop(1, 'rgba(47,107,255,0)'); path(); g.lineTo(pts[pts.length - 1][0], padT + ch); g.lineTo(pts[0][0], padT + ch); g.closePath(); g.fillStyle = gr; g.fill(); }
+    path(); g.strokeStyle = color(i); g.lineWidth = 2.2; g.lineJoin = 'round'; g.stroke(); g.lineWidth = 1;
+    const lp = pts[pts.length - 1]; g.fillStyle = color(i); g.beginPath(); g.arc(lp[0], lp[1], 3.5, 0, 7); g.fill();
+    labels.push([lp[1], i]);
+  }
+  // 右侧标签（避免重叠）
+  labels.sort((a, b) => a[0] - b[0]); let lastY = -99;
+  g.font = '600 11px ui-sans-serif,system-ui';
+  for (const [y0, i] of labels) { const y = Math.max(y0, lastY + 20); lastY = y; const txt = Math.round(m.p[i] * 100) + '%'; const w = g.measureText(txt).width + 12; g.fillStyle = color(i); g.beginPath(); g.roundRect ? g.roundRect(padL + cw + 4, y - 9, w, 18, 9) : g.rect(padL + cw + 4, y - 9, w, 18); g.fill(); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText(txt, padL + cw + 10, y); }
+  // 悬停
+  const tip = document.getElementById('qc-tip');
+  if (QC.hover != null && tip) {
+    let k = d[0]; for (const x of d) if (Math.abs(X(x[0]) - QC.hover) < Math.abs(X(k[0]) - QC.hover)) k = x;
+    const x = X(k[0]); g.strokeStyle = cMuted; g.globalAlpha = 0.5; g.beginPath(); g.moveTo(x, padT); g.lineTo(x, padT + ch); g.stroke(); g.globalAlpha = 1;
+    for (const i of idx) { g.fillStyle = color(i); g.beginPath(); g.arc(x, Y(k[i + 1]), 4, 0, 7); g.fill(); }
+    tip.style.display = 'block'; tip.style.left = Math.min(W - 190, Math.max(4, x + 12)) + 'px'; tip.style.top = '8px';
+    tip.innerHTML = `<span>${new Date(k[0]).toLocaleString(LOCALE, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>` + idx.map((i) => `<div class="qr"><i style="background:${color(i)}"></i>${esc(binary ? T('是') : m.outcomes[i])}<b>${Math.round(k[i + 1] * 100)}%</b></div>`).join('');
+  } else if (tip) tip.style.display = 'none';
+}
+function qcMount(m) {
+  QC.m = m; const host = document.getElementById('mv-chart'); if (!host) return;
+  if (!document.getElementById('qc-cv')) {
+    host.innerHTML = `${m.type !== 'binary' ? `<div class="legend">${m.p.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 5).map(([, i]) => `<span><span class="dot" style="background:${COLORS[i % 8]}"></span>${esc(m.outcomes[i])}</span>`).join('')}</div>` : ''}<div class="qc-wrap"><canvas id="qc-cv"></canvas><div class="pc-tip qc-tip" id="qc-tip"></div></div>`;
+    const cv = document.getElementById('qc-cv');
+    const mv = (e) => { const r = cv.getBoundingClientRect(); QC.hover = (e.touches ? e.touches[0].clientX : e.clientX) - r.left; qcDraw(); };
+    cv.addEventListener('mousemove', mv); cv.addEventListener('touchmove', mv, { passive: true });
+    cv.addEventListener('mouseleave', () => { QC.hover = null; qcDraw(); }); cv.addEventListener('touchend', () => { QC.hover = null; qcDraw(); });
+  }
+  qcDraw();
+}
+window.addEventListener('resize', () => { if (document.getElementById('qc-cv')) qcDraw(); });
 async function viewMarket(app) {
   if (!(INIT.market && INIT.market.id === R.id && !CUR)) app.innerHTML = '<div class="card pad"><div class="skel" style="height:28px;width:60%"></div><div class="skel" style="height:240px;margin-top:16px"></div></div>';
   const m = await api('/api/market/' + R.id);
@@ -583,7 +659,7 @@ async function viewMarket(app) {
     <div class="card pad c-rest"><h3>最近成交</h3><div id="mv-feed" class="feed"></div></div>
     ${m.related && m.related.length ? `<div class="c-rest"><div class="sec-h"><h2>相关预测</h2></div><div class="grid">${m.related.map(card).join('')}</div></div>` : ''}
   </div>
-  <div class="mright"><div class="card pad trade" id="mv-trade"></div><div id="mv-side"></div></div></div>`;
+  <div class="mright"><div class="card pad trade" id="mv-trade"></div><div id="mv-side"></div><div id="ad-side" class="ad-slot"></div></div></div>`;
   $('#mv-trade').innerHTML = tradeHTML();
   liveMarket();
 }
@@ -609,7 +685,7 @@ function liveMarket() {
   $('#mv-live').innerHTML = m.auto === 'crypto' ? '' : false && L ? `<div class="livebox"><div><span class="small muted">${esc(meta.sym || '')} 现价</span><div class="big">$${fmtPrice(L.price)}</div></div>${meta.strike ? `<div><span class="small muted">目标价</span><div class="big">$${fmtPrice(meta.strike)}</div></div><div><span class="small muted">差距</span><div class="big ${L.price >= meta.strike ? 'up' : 'down'}">${L.price >= meta.strike ? '+' : ''}${((L.price / meta.strike - 1) * 100).toFixed(2)}%</div></div>` : ''}<div><span class="small muted">24小时</span><div class="big ${L.chg >= 0 ? 'up' : 'down'}">${L.chg >= 0 ? '+' : ''}${L.chg}%</div></div></div>`
     : L && L.score ? `<div class="livebox"><div><span class="small muted">${esc(L.status)}</span><div class="big">${esc(L.score)}</div></div></div>` : '';
   $('#mv-dstats').innerHTML = `<div><span>24小时成交</span><b class="num">${fmt(m.vol24)}</b></div><div><span>总成交</span><b class="num">${fmt(m.volume)}</b></div><div><span>持有人</span><b class="num">${m.holders}</b></div><div><span>${m.status === 'open' ? '距离截止' : '状态'}</span><b>${m.status === 'open' ? left(m.closeAt).replace('剩 ', '') : m.status === 'resolved' ? '已结算' : '等待结算'}</b></div>`;
-  $('#mv-chart').innerHTML = (m.auto === 'crypto' ? `<div class="pc-sub">${m.type === 'binary' ? '“是”的概率走势' : '各选项概率走势'}</div>` : '') + chartSVG(m.hist, m.outcomes, m.type, Math.max(300, Math.min(900, $('#mv-chart').clientWidth || 640)), m.auto === 'crypto' ? 150 : $('#mv-chart').clientWidth < 500 ? 200 : 240, UI.range);
+  if (m.auto !== 'crypto') qcMount(m); else $('#mv-chart').innerHTML = (m.auto === 'crypto' ? `<div class="pc-sub">${m.type === 'binary' ? '“是”的概率走势' : '各选项概率走势'}</div>` : '') + chartSVG(m.hist, m.outcomes, m.type, Math.max(300, Math.min(900, $('#mv-chart').clientWidth || 640)), m.auto === 'crypto' ? 150 : $('#mv-chart').clientWidth < 500 ? 200 : 240, UI.range);
   $('#mv-bookname').textContent = m.outcomes[UI.sel];
   $('#mv-book').innerHTML = bookHTML(m, UI.sel);
   $('#mv-holders').innerHTML = (m.type === 'binary' ? [0, 1] : m.outcomes.map((_, k) => k).sort((a, b) => p[b] - p[a]).slice(0, 2)).map((k) => `<div><h4 style="color:${m.type === 'binary' ? (k ? 'var(--no)' : 'var(--yes)') : COLORS[k % 8]}">${esc(m.outcomes[k])}</h4>${(m.holdersTop[k] || []).map((h) => `<div class="hr"><span>${esc(h.name)}</span><span class="num">${fmt(h.sh)} 份</span></div>`).join('') || '<div class="muted small">暂无</div>'}</div>`).join('');
@@ -654,14 +730,14 @@ function updatePreview() {
   if (UI.tab === 'buy') {
     const X = +($('#tamt') || {}).value || 0;
     if (X <= 0) { el.innerHTML = prow('当前价格', cents(p)) + prow('猜中后每份得', '1 积分'); return; }
-    const sh = sharesFor(m, i, X), after = probsAfter(m, i, sh)[i];
-    el.innerHTML = prow('平均价格', cents(X / sh)) + prow('获得份额', fmt(sh)) + prow('猜中可得', `<b>${fmtInt(sh)} 积分</b>`) + prow('潜在收益', `<span class="up">+${fmtInt(sh - X)}（${Math.round((sh / X - 1) * 100)}%）</span>`) + prow('成交后价格', cents(after)) + (ME && X > ME.balance ? '<div class="warn">积分不足</div>' : '');
+    const FEE = SITE.fee || 0, sh = sharesFor(m, i, X * (1 - FEE)), after = probsAfter(m, i, sh)[i];
+    el.innerHTML = (FEE ? prow(`手续费（${+(FEE * 100).toFixed(2)}%）`, fmt(X * FEE) + ' 积分') : '') + prow('平均价格', cents(X / sh)) + prow('获得份额', fmt(sh)) + prow('猜中可得', `<b>${fmtInt(sh)} 积分</b>`) + prow('潜在收益', `<span class="up">+${fmtInt(sh - X)}（${Math.round((sh / X - 1) * 100)}%）</span>`) + prow('成交后价格', cents(after)) + (ME && X > ME.balance ? '<div class="warn">积分不足</div>' : '');
   } else {
     const x = myPos(m.id).find((y) => y.i === i), sh = +($('#tsh') || {}).value || 0;
     if (!x) { el.innerHTML = '<div class="muted small">你还没有持有这个选项</div>'; return; }
     if (sh <= 0) { el.innerHTML = prow('当前价格', cents(p)); return; }
     if (sh > x.sh + 1e-6) { el.innerHTML = '<div class="warn">持有份额不足</div>'; return; }
-    const got = proceedsFor(m, i, sh), basis = x.cost * sh / x.sh;
+    const got = proceedsFor(m, i, sh) * (1 - (SITE.fee || 0)), basis = x.cost * sh / x.sh;
     el.innerHTML = prow('预计到手', `<b>${fmt(got)} 积分</b>`) + prow('平均价格', cents(got / sh)) + prow('这部分盈亏', `<span class="${got >= basis ? 'up' : 'down'}">${signed(got - basis)}</span>`);
   }
 }
@@ -730,10 +806,10 @@ async function viewArticle(app) {
     ${n.market ? `<div class="art-mk"><div class="small muted">这条新闻正在被预测</div>${card(n.market)}</div>` : ''}
     ${n.refs ? `<div class="refs"><b>参考报道</b>${n.refs.map((r) => `<a href="${esc(r.link)}" target="_blank" rel="nofollow noopener">${esc(r.src)}：${esc(r.title)}</a>`).join('')}<div class="muted small">本文由知几 AI 编辑根据以上公开报道中的事实整理撰写，观点与表述不代表原媒体。</div></div>` : ''}
     <div class="art-foot"><span class="muted small">${n.body ? '' : `以上为新闻摘要，完整报道版权归 ${esc(n.src)} 所有。`}</span><a class="btn" href="${esc(n.link)}" target="_blank" rel="nofollow noopener">阅读原始报道 ↗</a></div>
-    <div id="art-actions"></div>
+    <div id="art-actions"></div><div id="ad-article" class="ad-slot" style="margin-top:16px"></div>
   </article>
   <div class="card pad" id="art-cmts"></div></div>
-  <aside class="home-side"><div class="card pad side-list"><h3>📰 更多${esc(n.cat)}新闻</h3>${n.more.map((x) => `<a class="si" href="/n/${x.id}" data-link><span class="nthumb sm">${art(x.cat, 60)}${x.img ? `<img src="${esc(x.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span><div class="t">${esc(x.title)}</div></a>`).join('')}</div></aside></div>`;
+  <aside class="home-side"><div id="ad-side" class="ad-slot"></div><div class="card pad side-list"><h3>📰 更多${esc(n.cat)}新闻</h3>${n.more.map((x) => `<a class="si" href="/n/${x.id}" data-link><span class="nthumb sm">${art(x.cat, 60)}${x.img ? `<img src="${esc(x.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span><div class="t">${esc(x.title)}</div></a>`).join('')}</div></aside></div>`;
 }
 let CURART = null;
 function renderArtSocial() {
@@ -786,12 +862,53 @@ async function viewActivity(app) {
   app.innerHTML = `<div class="card pad"><h2>实时动态</h2><div class="feed" id="actfeed">${L.map(actRow).join('')}</div></div>`;
 }
 const actRow = (t) => `<div class="fi"><span><b>${esc(t.name)}</b> <span class="${t.side === 'buy' ? 'up' : 'down'}">${t.side === 'buy' ? '买入' : '卖出'}「${esc(t.outcome)}」${fmt(t.amt)}</span> · <a href="/m/${t.mid}" data-link class="muted">${esc(t.title)}</a></span><span class="muted small">${ago(t.t)}</span></div>`;
+/* ---------- 广告位 ---------- */
+let ADS = null;
+async function loadAds() { if (!ADS) { try { ADS = await api('/api/ads'); } catch (e) { ADS = {}; } } return ADS; }
+function adHTML(slot, cls) {
+  const list = (ADS && ADS[slot]) || []; if (!list.length) return '';
+  const a = list[Math.floor(Math.random() * list.length)];
+  const internal = a.link && a.link.startsWith('/');
+  return `<a class="adbox ${cls || ''}" href="${esc(a.link || '#')}" ${internal ? 'data-link' : 'target="_blank" rel="sponsored noopener"'} title="${esc(a.title)}"><img src="${esc(a.img)}" alt="${esc(a.title)}" loading="lazy" referrerpolicy="no-referrer"><span class="adtag">${a.house ? '推广' : '广告'}${a.sponsor ? ' · ' + esc(a.sponsor) : ''}</span></a>`;
+}
+async function placeAds() {
+  await loadAds();
+  const side = document.getElementById('ad-side'); if (side && !side.innerHTML) side.innerHTML = adHTML('side');
+  const art2 = document.getElementById('ad-article'); if (art2 && !art2.innerHTML) art2.innerHTML = adHTML('article');
+  const feed = document.getElementById('feed'); if (feed && !feed.querySelector('.adbox')) { const cards = feed.querySelectorAll('.c2'); if (cards.length >= 8) cards[7].insertAdjacentHTML('afterend', `<div class="adrow">${adHTML('home', 'wide')}</div>`); }
+  const nl = document.querySelector('.nlist'); if (nl && !nl.querySelector('.adbox')) { const it = nl.querySelectorAll('.nwi'); if (it.length >= 6) it[5].insertAdjacentHTML('afterend', `<div class="adrow">${adHTML('feed', 'wide')}</div>`); }
+}
+/* ---------- 邀请返佣 ---------- */
+async function viewInvite(app) {
+  const rate = Math.round((SITE.refRate || 0.3) * 100), fee = +((SITE.fee || 0.01) * 100).toFixed(2), bonus = SITE.refBonus || 100;
+  const rules = `<div class="card pad prose"><h3 style="margin-top:0">返佣规则</h3>
+    <p>1. 每个账户都有专属邀请链接，好友通过链接领取积分即成为你邀请的用户。<br>2. 平台对每笔交易收取 <b>${fee}%</b> 手续费（虚拟积分）。你邀请的好友每交易一笔，手续费的 <b>${rate}%</b> 实时返给你，长期有效。<br>3. 好友累计交易满 50 积分，你额外获得 <b>${bonus}</b> 积分奖励（每位好友一次）。<br>4. 返佣和奖励都是虚拟积分，不可充值、提现或兑换。严禁用小号刷返佣，发现会清除相关积分。</p></div>`;
+  await loadMe();
+  if (!ME) { app.innerHTML = `<div class="invite-hero card"><div><h1>🎁 邀请好友，交易返佣 ${rate}%</h1><p>好友每笔交易手续费的 ${rate}% 实时返给你，好友首次交易再送 ${bonus} 积分。</p></div><button class="btn btn-primary" data-act="join">领取积分，获取我的邀请链接</button></div>${rules}`; return; }
+  const d = await api('/api/invite');
+  const link = location.origin + LPFX + '/?ref=' + d.code;
+  app.innerHTML = `<div class="invite-hero card"><div><h1>🎁 邀请好友，交易返佣 ${rate}%</h1><p>把下面的链接发给朋友，他们每交易一笔你都有返佣。</p>
+      <div class="row" style="margin-top:12px"><input id="invlink" readonly value="${esc(link)}" style="flex:1;min-width:220px"><button class="btn btn-primary" data-act="copyinv">复制链接</button><button class="btn" data-act="shareinv">分享</button></div></div></div>
+    <div class="stats" style="margin:14px 0"><div class="card stat"><span>已邀请</span><b class="num">${d.invited}</b></div><div class="card stat"><span>有交易的好友</span><b class="num">${d.active}</b></div><div class="card stat"><span>好友累计交易量</span><b class="num">${fmt(d.volume)}</b></div><div class="card stat"><span>我获得的返佣</span><b class="num up">+${fmt(d.earned)}</b></div></div>
+    <div class="card pad"><h3>我邀请的好友</h3>${d.list.length ? `<div class="scroll"><table class="tbl"><tr><th>好友</th><th>加入时间</th><th class="r">交易量</th><th class="r">给我带来的返佣</th><th class="r">状态</th></tr>${d.list.map((x) => `<tr><td>${avatar(x.name, 22)} ${esc(x.name)}</td><td class="muted">${dstr(x.joined)}</td><td class="r num">${fmt(x.volume)}</td><td class="r num up">+${fmt(x.commission)}</td><td class="r">${x.active ? '<span class="chip" style="color:var(--yes)">已交易</span>' : '<span class="chip">未交易</span>'}</td></tr>`).join('')}</table></div>` : '<div class="empty-state">还没有邀请到好友，复制上面的链接发给朋友吧</div>'}</div>${rules}`;
+}
+/* ---------- 赞助专题 ---------- */
+async function viewTopic(app) {
+  const d = await api('/api/topic/' + R.slug);
+  document.title = d.title + ' - ' + SITE.name;
+  app.innerHTML = `<div class="topic-hero" style="--tc:${esc(d.color)}">${d.banner ? `<img class="tbg" src="${esc(d.banner)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}<div class="tin"><div class="tlabel">专题</div><h1>${esc(d.title)}</h1>${d.desc ? `<p>${esc(d.desc)}</p>` : ''}
+      ${d.sponsor ? `<a class="sponsor" href="${esc(d.sponsor.link || '#')}" target="_blank" rel="sponsored noopener">${d.sponsor.logo ? `<img src="${esc(d.sponsor.logo)}" alt="" referrerpolicy="no-referrer">` : ''}<span>由 <b>${esc(d.sponsor.name)}</b> 赞助</span></a>` : ''}</div></div>
+    <div class="sec-h"><h2>📊 专题预测 <small class="muted">${d.markets.length}</small></h2></div><div class="feed-grid">${d.markets.map(card).join('') || '<div class="card empty-state">专题题目即将上线</div>'}</div>
+    ${d.news.length ? `<div class="sec-h" style="margin-top:22px"><h2>📰 相关新闻</h2></div><div class="ngrid">${d.news.map((n) => `<a class="card ncard" href="/n/${n.id}" data-link><div class="ncover">${n.img ? `<img src="${esc(n.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}${art(n.cat, 400)}</div><div class="ncb"><div class="nct">${esc(n.title)}</div></div></a>`).join('')}</div>` : ''}`;
+}
 function viewAbout(app) {
   app.innerHTML = `<div class="card pad prose" style="max-width:780px;margin:0 auto"><h1>规则与说明</h1>
   <p>${esc(SITE.name)}预测市场是一个使用<b>虚拟积分</b>的预测平台。每个市场是一个关于未来的问题，价格代表市场认为该结果发生的概率。</p>
   <h2>怎么玩</h2><p>1. 免费领取 1,000 积分，每天签到再领 100。<br>2. 买入你认为会发生的结果，价格越低、猜中赚得越多。<br>3. 结果揭晓后，猜中的每 1 份得 1 积分，猜错归零。结算前也可以随时卖出。</p>
   <h2>价格从哪来</h2><p>平台使用自动做市商（LMSR）报价，任何时候都能成交。买的人越多，价格越高。</p>
   <h2>自动结算</h2><p>加密货币市场按交易所公开行情、体育与电竞市场按官方赛果自动结算；其他市场由运营人员按规则中写明的来源结算。</p>
+  <h2>手续费与邀请返佣</h2><p>每笔交易收取 ${+((SITE.fee || 0.01) * 100).toFixed(2)}% 虚拟积分手续费，其中 ${Math.round((SITE.refRate || 0.3) * 100)}% 返给邀请人。详见<a href="/invite" data-link style="color:var(--accent)">邀请返佣</a>。</p>
+  <h2 id="ads">广告与专题合作</h2><p>首页、新闻页和市场页提供少量广告位，也可以定制赞助专题页。合作请联系运营团队。</p>
   <h2>重要说明</h2><p>积分是虚拟的，不可充值、提现、兑换或转让，没有任何现金价值。本站仅供娱乐与交流，不构成任何投资建议。</p></div>`;
 }
 
@@ -821,6 +938,8 @@ document.addEventListener('click', async (e) => {
       bg.onclick = (ev) => { const b = ev.target.closest('[data-lang]'); if (b) { try { localStorage.setItem('pm-lang', b.dataset.lang); } catch (x) { /* 忽略 */ } location.href = (b.dataset.lang === 'zh' ? '' : '/' + b.dataset.lang) + stripLang(location.pathname) + location.search; } else if (ev.target === bg) bg.remove(); };
       document.body.appendChild(bg); return;
     }
+    if (d.act === 'copyinv') { const v = $('#invlink').value; try { await navigator.clipboard.writeText(v); } catch (x) { $('#invlink').select(); document.execCommand('copy'); } toast('邀请链接已复制'); return; }
+    if (d.act === 'shareinv') return openShare(T('我在玩知几预测市场，免费领 1,000 积分一起来预测！'), $('#invlink').value);
     if (d.act === 'share') return openShare(R.name === 'market' && CUR ? CUR.title : CURART ? CURART.title : document.title);
     if (d.act === 'gocmt') { const el = $('#acin'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); } return; }
     if (d.act === 'alike') { await ensureUser(); CURART = await api('/api/news/like', { id: CURART.id }); renderArtSocial(); return; }

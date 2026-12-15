@@ -44,14 +44,14 @@ function toast(m){const e=$('#toast');e.textContent=m;e.classList.add('show');cl
 async function api(p,b){const r=await fetch('/api/admin/'+p,{method:b?'POST':'GET',headers:{'Content-Type':'application/json','X-Admin-Token':TOKEN},body:b?JSON.stringify(b):undefined});const j=await r.json().catch(()=>({}));if(r.status===401){TOKEN='';sessionStorage.removeItem('adm');login();throw new Error('口令错误')}if(!r.ok)throw new Error(j.error||'失败');return j}
 function login(){ $('#root').innerHTML=`<div class="card login"><h2>知几 · 运营后台</h2><label>管理员口令</label><input id="tk" type="password" autocomplete="current-password"><div class="row" style="margin-top:14px"><button class="b p" id="go">登录</button><a class="small" href="/">返回前台</a></div></div>`;
   const f=async()=>{TOKEN=$('#tk').value.trim();try{await api('overview');sessionStorage.setItem('adm',TOKEN);shell()}catch(e){toast(e.message)}};$('#go').onclick=f;$('#tk').onkeydown=(e)=>{if(e.key==='Enter')f()}}
-const TABS=[['overview','概览'],['review','AI 出题审核'],['markets','市场管理'],['create','手动出题'],['settings','数据源与设置']];
+const TABS=[['overview','概览'],['review','AI 出题审核'],['markets','市场管理'],['create','手动出题'],['promo','广告与专题'],['settings','数据源与设置']];
 function shell(){ $('#root').innerHTML=`<div class="top"><b>知几 · 运营后台</b><nav>${TABS.map(([k,t])=>`<button data-tab="${k}">${t}</button>`).join('')}</nav><span class="sp"></span><a href="/" target="_blank" style="color:#cbd5e1">前台 ↗</a><button class="b" id="out">退出</button></div><main id="m"></main>`;
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{TAB=b.dataset.tab;render()});$('#out').onclick=()=>{sessionStorage.removeItem('adm');TOKEN='';login()};render()}
 async function render(){document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===TAB));const m=$('#m');m.innerHTML='<div class="card muted">加载中…</div>';
-  try{await ({overview,review,markets,create,settings})[TAB](m)}catch(e){m.innerHTML=`<div class="card">加载失败：${esc(e.message)}</div>`}}
+  try{await ({overview,review,markets,create,settings,promo})[TAB](m)}catch(e){m.innerHTML=`<div class="card">加载失败：${esc(e.message)}</div>`}}
 const srcTag=(o,on,err)=>!on?'<span class="tag n">未配置</span>':err?`<span class="tag r" title="${esc(err)}">异常</span>`:'<span class="tag g">正常</span>';
 async function overview(m){const o=await api('overview');const S=o.sources;
-  m.innerHTML=`<div class="grid">${[['真实用户',o.users],['24小时新用户',o.users24],['进行中市场',o.open],['市场总数',o.markets],['24小时用户成交笔数',o.trades24],['24小时成交额（含机器人）',fmt(o.volume24)],['今日新闻题',(o.news.daily?o.news.daily.n:0)+' / '+o.news.quota],['待审核 AI 题目',o.news.drafted],['排队新闻',o.news.queued]].map(([a,b])=>`<div class="card stat"><span>${a}</span><b>${b}</b></div>`).join('')}</div>
+  m.innerHTML=`<div class="grid">${[['真实用户',o.users],['24小时新用户',o.users24],['进行中市场',o.open],['市场总数',o.markets],['24小时用户成交笔数',o.trades24],['24小时成交额（含机器人）',fmt(o.volume24)],['累计手续费（积分）',fmt(o.fees.total)],['已发放返佣',fmt(o.fees.refPaid)],['被邀请用户',o.fees.invited],['今日新闻题',(o.news.daily?o.news.daily.n:0)+' / '+o.news.quota],['待审核 AI 题目',o.news.drafted],['排队新闻',o.news.queued]].map(([a,b])=>`<div class="card stat"><span>${a}</span><b>${b}</b></div>`).join('')}</div>
   <div class="two"><div class="card"><h3>数据源</h3><table>
     <tr><td>加密货币行情</td><td>${srcTag(0,S.crypto.on,S.crypto.err)} ${esc(S.crypto.src)}</td><td class="small muted">${S.crypto.prices.map(p=>p.sym+' $'+(+p.price.toPrecision(6))).join(' · ')}</td></tr>
     <tr><td>足球（football-data.org）</td><td>${srcTag(0,S.football.on,S.football.err)}</td><td class="small muted">${S.football.last?'上次 '+dstr(S.football.last):esc(S.football.err)}</td></tr>
@@ -111,11 +111,42 @@ async function settings(m){const o=await api('overview'),s=o.settings;
   <div class="card"><h3>新闻出题</h3><label>每天最多出几道新闻题（按热度精选，均匀分布在一天里）</label><input id="s-dq" type="number" value="${s.dailyQuota??5}"><label>抓取间隔（分钟，重启后生效）</label><input id="s-fi" type="number" value="${s.fetchIntervalMin}">
   <label>每轮最多让 AI 尝试几条（AI 判定不适合会换下一条）</label><input id="s-ma" type="number" value="${s.maxAnalyzePerCycle}">
   <label class="row" style="color:var(--text)"><input id="s-aa" type="checkbox" style="width:auto" ${s.autoApproveLow?'checked':''}> AI 题目自动上线（高风险题已被自动拒绝，不经人工审核）</label>
+  <h3 style="margin-top:18px">手续费与邀请返佣（虚拟积分）</h3>
+  <div class="two"><div><label>交易手续费率（0.01 = 1%）</label><input id="s-fee" type="number" step="0.001" value="${o.fees.rate}"></div><div><label>返给邀请人的比例（0.3 = 30%）</label><input id="s-ref" type="number" step="0.05" value="${o.fees.ref}"></div></div>
+  <label>好友首次交易奖励给邀请人（积分）</label><input id="s-rb" type="number" value="${o.fees.bonus}">
   <h3 style="margin-top:18px">网站</h3><label>网站名称</label><input id="s-sn" value="${esc(s.siteName)}">
   <label>网站地址（绑定域名后填写，例如 https://example.com，用于 SEO）</label><input id="s-su" value="${esc(s.siteUrl)}" placeholder="留空则使用访问地址"></div></div>
   <button class="b p" id="s-go">保存设置</button>`;
-  $('#s-go').onclick=async()=>{const b={dailyQuota:+$('#s-dq').value,footballMax:+$('#s-fm').value,esportsMax:+$('#s-em').value,esportsTier:$('#s-et').value,crypto:$('#s-cr').checked,fetchIntervalMin:+$('#s-fi').value,maxAnalyzePerCycle:+$('#s-ma').value,autoApproveLow:$('#s-aa').checked,siteName:$('#s-sn').value.trim()||'知几',siteUrl:$('#s-su').value.trim()};
+  $('#s-go').onclick=async()=>{const b={feeRate:+$('#s-fee').value,refRate:+$('#s-ref').value,refBonus:+$('#s-rb').value,dailyQuota:+$('#s-dq').value,footballMax:+$('#s-fm').value,esportsMax:+$('#s-em').value,esportsTier:$('#s-et').value,crypto:$('#s-cr').checked,fetchIntervalMin:+$('#s-fi').value,maxAnalyzePerCycle:+$('#s-ma').value,autoApproveLow:$('#s-aa').checked,siteName:$('#s-sn').value.trim()||'知几',siteUrl:$('#s-su').value.trim()};
     if($('#s-fb').value.trim())b.footballKey=$('#s-fb').value.trim();if($('#s-es').value.trim())b.esportsKey=$('#s-es').value.trim();
     try{await api('settings',b);toast('已保存');if(b.footballKey||b.esportsKey){toast('已保存，正在同步赛程…');await api('sources',{})}render()}catch(e){toast(e.message)}}}
+let PR=null;
+const dt=(t)=>t?new Date(t-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10):'';
+async function promo(m){PR=PR||await api('promo');const S=PR.slots;
+  m.innerHTML=`<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">广告位</h2><button class="b" id="ad-add">+ 添加广告</button></div>
+  <p class="small muted">没有广告时，各广告位会自动显示自家推广图（邀请好友 / 广告招租）。图片填网址（建议横幅 1200×180、侧栏 600×340）。</p>
+  ${PR.ads.map((a,i)=>`<div class="draft" data-ad="${i}"><div class="two"><div><label>位置</label><select data-k="slot">${Object.entries(S).map(([k,v])=>`<option value="${k}" ${a.slot===k?'selected':''}>${v}</option>`).join('')}</select></div><div><label>广告主名称（可选）</label><input data-k="sponsor" value="${esc(a.sponsor||'')}"></div></div>
+    <label>图片网址</label><input data-k="img" value="${esc(a.img)}"><label>点击跳转网址</label><input data-k="link" value="${esc(a.link)}"><label>标题（鼠标悬停显示）</label><input data-k="title" value="${esc(a.title)}">
+    <div class="two"><div><label>开始日期（可空）</label><input data-k="from" type="date" value="${dt(a.from)}"></div><div><label>结束日期（可空）</label><input data-k="until" type="date" value="${dt(a.until)}"></div></div>
+    <div class="row" style="margin-top:8px"><label class="row" style="color:var(--text);margin:0"><input data-k="on" type="checkbox" style="width:auto" ${a.on!==false?'checked':''}> 启用</label><button class="b no" data-del-ad="${i}">删除</button></div></div>`).join('')||'<div class="muted">还没有广告</div>'}</div>
+  <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">赞助专题页</h2><button class="b" id="tp-add">+ 新建专题</button></div>
+  <p class="small muted">专题页网址：/t/专题标识。按关键词自动收录相关题目和新闻，也可以填市场 ID 手动指定。</p>
+  ${PR.topics.map((x,i)=>`<div class="draft" data-tp="${i}"><div class="two"><div><label>专题标识（英文小写，如 nba-2027）</label><input data-k="slug" value="${esc(x.slug)}"></div><div><label>标题</label><input data-k="title" value="${esc(x.title)}"></div></div>
+    <label>介绍</label><textarea data-k="desc">${esc(x.desc||'')}</textarea>
+    <div class="two"><div><label>横幅图片网址（可空）</label><input data-k="banner" value="${esc(x.banner||'')}"></div><div><label>主色</label><input data-k="color" type="color" value="${esc(x.color||'#2f6bff')}" style="height:38px"></div></div>
+    <label>关键词（逗号分隔，题目或新闻包含任一即收录）</label><input data-k="keywords" value="${esc((x.keywords||[]).join(','))}">
+    <label>指定市场 ID（逗号分隔，可空）</label><input data-k="marketIds" value="${esc((x.marketIds||[]).join(','))}">
+    <div class="two"><div><label>赞助商名称（可空）</label><input data-k="sp-name" value="${esc((x.sponsor&&x.sponsor.name)||'')}"></div><div><label>赞助商 Logo 网址</label><input data-k="sp-logo" value="${esc((x.sponsor&&x.sponsor.logo)||'')}"></div></div>
+    <label>赞助商链接</label><input data-k="sp-link" value="${esc((x.sponsor&&x.sponsor.link)||'')}">
+    <div class="row" style="margin-top:8px"><label class="row" style="color:var(--text);margin:0"><input data-k="on" type="checkbox" style="width:auto" ${x.on!==false?'checked':''}> 上线</label>${x.slug?`<a href="/t/${esc(x.slug)}" target="_blank">预览 ↗</a>`:''}<button class="b no" data-del-tp="${i}">删除</button></div></div>`).join('')||'<div class="muted">还没有专题</div>'}</div>
+  <button class="b p" id="pr-save">保存广告与专题</button>`;
+  const collect=()=>{PR.ads=[...m.querySelectorAll('[data-ad]')].map((el)=>{const g=(k)=>el.querySelector(`[data-k="${k}"]`);return{slot:g('slot').value,sponsor:g('sponsor').value,img:g('img').value.trim(),link:g('link').value.trim(),title:g('title').value.trim(),on:g('on').checked,from:g('from').value?new Date(g('from').value).getTime():0,until:g('until').value?new Date(g('until').value).getTime()+864e5-1:0}});
+    PR.topics=[...m.querySelectorAll('[data-tp]')].map((el)=>{const g=(k)=>el.querySelector(`[data-k="${k}"]`).value;return{slug:g('slug').trim(),title:g('title').trim(),desc:g('desc').trim(),banner:g('banner').trim(),color:g('color'),keywords:g('keywords').split(/[,，]/).map(s=>s.trim()).filter(Boolean),marketIds:g('marketIds').split(/[,，]/).map(s=>s.trim()).filter(Boolean),sponsor:g('sp-name').trim()?{name:g('sp-name').trim(),logo:g('sp-logo').trim(),link:g('sp-link').trim()}:null,on:el.querySelector('[data-k="on"]').checked}});};
+  $('#ad-add').onclick=()=>{collect();PR.ads.push({slot:'home',img:'',link:'',title:'',on:true});render()};
+  $('#tp-add').onclick=()=>{collect();PR.topics.push({slug:'',title:'新专题',keywords:[],on:true});render()};
+  m.querySelectorAll('[data-del-ad]').forEach(b=>b.onclick=()=>{collect();PR.ads.splice(+b.dataset.delAd,1);render()});
+  m.querySelectorAll('[data-del-tp]').forEach(b=>b.onclick=()=>{collect();PR.topics.splice(+b.dataset.delTp,1);render()});
+  $('#pr-save').onclick=async()=>{collect();try{await api('promo',{ads:PR.ads,topics:PR.topics});PR=null;toast('已保存');render()}catch(e){toast(e.message)}};
+}
 TOKEN?api('overview').then(shell).catch(login):login();
 </script></body></html>

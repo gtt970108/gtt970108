@@ -81,6 +81,26 @@ const logs = [];
 function log(s) { const line = new Date(Date.now() + 8 * 3600e3).toISOString().slice(5, 19).replace('T', ' ') + ' ' + s; console.log(line); logs.unshift(line); if (logs.length > 200) logs.length = 200; }
 
 const E = new Engine(DATA);
+const applyConf = () => { E.conf = { fee: cfg.feeRate != null ? +cfg.feeRate : 0.01, ref: cfg.refRate != null ? +cfg.refRate : 0.3, bonus: cfg.refBonus != null ? +cfg.refBonus : 100 }; };
+applyConf();
+/* ---------- 广告位与赞助专题（存放在 data/promo.json，后台管理） ---------- */
+const PROMO_FILE = path.join(DATA, 'promo.json');
+let PROMO = { ads: [], topics: [] };
+try { Object.assign(PROMO, JSON.parse(fs.readFileSync(PROMO_FILE, 'utf8'))); } catch (e) { /* 首次 */ }
+const savePromo = () => { fs.writeFileSync(PROMO_FILE + '.tmp', JSON.stringify(PROMO, null, 1)); fs.renameSync(PROMO_FILE + '.tmp', PROMO_FILE); };
+const AD_SLOTS = { home: '首页信息流（第 8 张卡片后）', side: '侧边栏（市场详情、新闻）', article: '新闻正文下方', feed: '新闻列表中间' };
+// 没有广告主时显示的自家推广图（不影响体验）
+const HOUSE = {
+  home: [{ img: '/static/house-invite.svg', link: '/invite', title: '邀请好友，交易返佣 30%', house: 1 }],
+  side: [{ img: '/static/house-side.svg', link: '/invite', title: '邀请好友赚积分', house: 1 }],
+  article: [{ img: '/static/house-invite.svg', link: '/invite', title: '邀请好友，交易返佣 30%', house: 1 }],
+  feed: [{ img: '/static/house-ad.svg', link: '/about#ads', title: '广告位招租', house: 1 }]
+};
+function adsFor(slot) {
+  const t = Date.now();
+  const live = PROMO.ads.filter((a) => a.slot === slot && a.on !== false && (!a.until || a.until > t) && (!a.from || a.from <= t));
+  return (live.length ? live : HOUSE[slot] || []).map((a) => ({ img: a.img, link: a.link, title: a.title, house: !!a.house, sponsor: a.sponsor || '' }));
+}
 const { I18n, LANGS, norm: i18nNorm, HAN } = require('./i18n');
 const I18 = new I18n(DATA, (sys, user, ms) => chatJSON(sys, user, ms), (x) => log(x), () => cfg);
 const crypto$ = new Crypto(E, log);
@@ -453,11 +473,18 @@ function newsOne(id, uid) {
   return { id: n.id, t: n.t, cat: n.cat, title: n.btitle || n.zt || n.title, orig: n.zt ? n.title : '', lead: n.lead || '', body: n.body || null, refs: n.refs || null, likes: (n.likes || []).length, liked: !!(uid && (n.likes || []).includes(uid)), comments: (n.comments || []).slice(0, 100).map((c) => ({ id: c.id, name: c.name, text: c.text, t: c.t, likes: (c.likes || []).length, liked: !!(uid && (c.likes || []).includes(uid)) })), desc: (n.zd || n.desc || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), origDesc: n.zd ? n.desc : '', link: n.link, src: n.src, img: n.img || '',
     market: m && !m.hidden ? E.summary(m, true) : null, more: newsList({ cat: n.cat, limit: 9 }).filter((x) => x.id !== n.id).slice(0, 8) };
 }
+function topicData(tp) {
+  const kws = (tp.keywords || []).map((k) => String(k).toLowerCase()).filter(Boolean);
+  const hit = (txt) => kws.some((k) => String(txt).toLowerCase().includes(k));
+  const ms = Object.values(E.db.markets).filter((m) => !m.hidden && ((tp.marketIds || []).includes(m.id) || (kws.length && hit(m.title + ' ' + m.outcomes.join(' '))))).sort((a, b) => (a.status === 'resolved') - (b.status === 'resolved') || heat(b) - heat(a)).slice(0, 60).map((m) => E.summary(m, true));
+  const news = kws.length ? newsList({ limit: 200 }).filter((n) => hit(n.title + ' ' + n.desc)).slice(0, 12) : [];
+  return { slug: tp.slug, title: tp.title, desc: tp.desc || '', banner: tp.banner || '', color: tp.color || '#2f6bff', sponsor: tp.sponsor || null, markets: ms, news };
+}
 const pricesOut = () => COINS.map((c) => { const p = crypto$.prices[c.sym]; return p ? { sym: c.sym, name: c.name, price: p.price, chg: p.chg, t: p.t } : null; }).filter(Boolean);
 function meOut(u) {
   const P = E.db.pos[u.id] || {}, positions = [];
   for (const mid in P) { const m = E.get(mid); if (!m) continue; const p = probs(m); for (const i in P[mid]) positions.push({ mid, title: m.title, slug: m.slug, outcome: m.outcomes[i], i: +i, sh: P[mid][i].sh, cost: P[mid][i].cost, price: p[i], status: m.status, closeAt: m.closeAt }); }
-  return { id: u.id, name: u.name, balance: u.balance, net: E.netWorth(u.id), lastBonus: u.lastBonus, positions, ledger: (E.db.ledger[u.id] || []).slice(0, 80),
+  return { id: u.id, code: u.id, refEarned: Math.round((u.refEarned || 0) * 100) / 100, name: u.name, balance: u.balance, net: E.netWorth(u.id), lastBonus: u.lastBonus, positions, ledger: (E.db.ledger[u.id] || []).slice(0, 80),
     trades: E.db.trades.filter((t) => t.uid === u.id).slice(0, 50).map((t) => E.pubTrade(t)) };
 }
 function leaders() {
@@ -499,7 +526,7 @@ function layoutZh(req, { title, desc, canonical, body, jsonld, init, og }) {
 <link rel="stylesheet" href="/static/app.css?v=${ASSET_V}">
 ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(/</g, '\\u003c')}</script>` : ''}
 </head><body><div id="root">${body}</div>
-<script>window.__INIT__=${JSON.stringify(init || {}).replace(/</g, '\\u003c')};window.__SITE__=${JSON.stringify({ name, lang: req.lang || 'zh', langs: Object.assign({ zh: '简体中文' }, Object.fromEntries(LANG_KEYS.map((l) => [l, LANGS[l].name]))) })};</script>
+<script>window.__INIT__=${JSON.stringify(init || {}).replace(/</g, '\\u003c')};window.__SITE__=${JSON.stringify({ name, fee: E.conf.fee, refRate: E.conf.ref, refBonus: E.conf.bonus, lang: req.lang || 'zh', langs: Object.assign({ zh: '简体中文' }, Object.fromEntries(LANG_KEYS.map((l) => [l, LANGS[l].name]))) })};</script>
 <script src="/static/app.js?v=${ASSET_V}" defer></script></body></html>`;
 }
 // 给搜索引擎看的静态内容（前端脚本加载后会替换为交互界面）
@@ -566,7 +593,7 @@ setInterval(() => {
 }, 2000);
 
 /* ---------------- 路由 ---------------- */
-const STATIC = { '/static/app.js': 'application/javascript; charset=utf-8', '/static/app.css': 'text/css; charset=utf-8', '/favicon.svg': 'image/svg+xml' };
+const STATIC = { '/static/app.js': 'application/javascript; charset=utf-8', '/static/app.css': 'text/css; charset=utf-8', '/favicon.svg': 'image/svg+xml', '/static/house-invite.svg': 'image/svg+xml', '/static/house-side.svg': 'image/svg+xml', '/static/house-ad.svg': 'image/svg+xml' };
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x'); let p = decodeURIComponent(url.pathname);
@@ -596,12 +623,17 @@ const server = http.createServer(async (req, res) => {
         return html(layout(req, { title: n.title, desc: n.desc || n.title, canonical: '/n/' + n.id, body, init: { route: 'article', id: n.id, article: n },
           jsonld: { '@context': 'https://schema.org', '@type': 'NewsArticle', headline: n.title.slice(0, 110), image: n.img ? [n.img] : undefined, datePublished: new Date(n.t).toISOString(), publisher: { '@type': 'Organization', name: n.src }, isBasedOn: n.link } }));
       }
+      if ((mm = p.match(/^\/t\/([a-z0-9-]+)\/?$/))) {
+        const tp = PROMO.topics.find((x) => x.slug === mm[1] && x.on !== false);
+        if (tp) { const d = topicData(tp); const body = `<div class="ssr">${ssrHeader()}<main><h1>${esc(d.title)}</h1><p>${esc(d.desc)}</p>${d.sponsor ? `<p>赞助：${esc(d.sponsor.name)}</p>` : ''}<ul>${d.markets.map(ssrCard).join('')}</ul></main></div>`;
+          return html(layout(req, { title: d.title, desc: d.desc || d.title, canonical: '/t/' + d.slug, body, init: { route: 'topic', slug: d.slug } })); }
+      }
       if (p === '/news' || p === '/news/') {
         const L = listMarkets({ group: 'news', limit: 100 });
         const body = `<div class="ssr">${ssrHeader()}<main><h1>新闻预测：热点事件接下来会怎样？</h1><ul>${L.items.map(ssrCard).join('')}</ul></main></div>`;
         return html(layout(req, { title: '新闻预测', desc: `根据全球热点新闻生成的预测题：科技、经济、娱乐、国际。当前共有 ${L.total} 个进行中的预测。`, canonical: '/news', body, init: { route: 'newsm' } }));
       }
-      if (['/portfolio', '/leaders', '/activity', '/wallet', '/about'].includes(p)) return send(res, 200, layout(req, { title: { '/portfolio': '我的持仓', '/leaders': '排行榜', '/activity': '实时动态', '/wallet': '我的钱包', '/about': '关于与规则' }[p], canonical: p, body: '<div class="ssr"></div>', init: { route: p.slice(1) } }).replace('<meta name="robots" content="index,follow,max-image-preview:large">', p === '/about' || p === '/leaders' ? '<meta name="robots" content="index,follow">' : '<meta name="robots" content="noindex">'), 'text/html; charset=utf-8');
+      if (['/portfolio', '/leaders', '/activity', '/wallet', '/about', '/invite'].includes(p)) return send(res, 200, layout(req, { title: { '/portfolio': '我的持仓', '/leaders': '排行榜', '/activity': '实时动态', '/wallet': '我的钱包', '/about': '关于与规则', '/invite': '邀请好友' }[p], canonical: p, body: '<div class="ssr"></div>', init: { route: p.slice(1) } }).replace('<meta name="robots" content="index,follow,max-image-preview:large">', p === '/about' || p === '/leaders' ? '<meta name="robots" content="index,follow">' : '<meta name="robots" content="noindex">'), 'text/html; charset=utf-8');
       return send(res, 404, layout(req, { title: '页面不存在', body: '<div class="ssr"><h1>页面不存在</h1><a href="/">返回首页</a></div>', init: { route: '404' } }), 'text/html; charset=utf-8');
     }
 
@@ -621,6 +653,17 @@ const server = http.createServer(async (req, res) => {
       if (p.startsWith('/api/news/')) { const u0 = userOf(req); const n = newsOne(p.split('/')[3], u0 && u0.id); return n ? send(res, 200, n) : send(res, 404, { error: '找不到这条新闻' }); }
       if (p === '/api/news') return send(res, 200, { hot: newsList({ cat: url.searchParams.get('cat'), hot: true, limit: 10 }), items: newsList({ cat: url.searchParams.get('cat'), limit: 80 }) });
       if (p.startsWith('/api/i18n/')) { const l = p.split('/')[3]; if (!LANGS[l]) return send(res, 404, { error: 'unknown lang' }); return send(res, 200, I18.dict(l), undefined, { 'Cache-Control': 'public, max-age=60' }); }
+      if (p === '/api/ads') return send(res, 200, Object.fromEntries(Object.keys(AD_SLOTS).map((k) => [k, adsFor(k)])));
+      if (p === '/api/invite') {
+        const u = userOf(req); if (!u) return send(res, 401, { error: '请先登录' });
+        const list = Object.values(E.db.users).filter((x) => x.ref === u.id).sort((a, b) => b.created - a.created);
+        const mask = (n) => n.length <= 2 ? n[0] + '*' : n[0] + '*'.repeat(Math.min(4, n.length - 2)) + n[n.length - 1];
+        return send(res, 200, { code: u.id, rate: E.conf.ref, fee: E.conf.fee, bonus: E.conf.bonus, earned: Math.round((u.refEarned || 0) * 100) / 100,
+          invited: list.length, active: list.filter((x) => (x.vol || 0) > 0).length, volume: Math.round(list.reduce((a, x) => a + (x.vol || 0), 0)),
+          list: list.slice(0, 200).map((x) => ({ name: mask(x.name), joined: x.created, volume: Math.round(x.vol || 0), commission: Math.round(((x.refGiven || 0) + (x.refBonusDone ? E.conf.bonus : 0)) * 100) / 100, active: (x.vol || 0) > 0, bonus: !!x.refBonusDone })) });
+      }
+      if (p.startsWith('/api/topic/')) { const tp = PROMO.topics.find((x) => x.slug === p.split('/')[3] && x.on !== false); if (!tp) return send(res, 404, { error: '找不到这个专题' }); return send(res, 200, topicData(tp)); }
+      if (p === '/api/topics') return send(res, 200, PROMO.topics.filter((x) => x.on !== false).map((x) => ({ slug: x.slug, title: x.title, banner: x.banner, sponsor: x.sponsor && x.sponsor.name })));
       if (p === '/api/leaders') return send(res, 200, leaders());
       if (p === '/api/activity') return send(res, 200, E.db.trades.slice(0, 100).map((t) => E.pubTrade(t)));
       if (p === '/api/prices') return send(res, 200, pricesOut());
@@ -644,7 +687,7 @@ const server = http.createServer(async (req, res) => {
         for (const k of keys) if (map[k] == null && inCorpus(k)) { I18.add(body.lang, k); pending++; }
         return send(res, 200, { map, pending });
       }
-      if (p === '/api/user') { if (limited('u' + ip, 5, 3600e3)) return send(res, 429, { error: '创建账户太频繁，请稍后再试' }); const u = E.createUser(); return send(res, 200, { token: u.token, me: meOut(u) }); }
+      if (p === '/api/user') { if (limited('u' + ip, 5, 3600e3)) return send(res, 429, { error: '创建账户太频繁，请稍后再试' }); const u = E.createUser(typeof body.ref === 'string' ? body.ref.slice(0, 20) : ''); return send(res, 200, { token: u.token, me: meOut(u) }); }
       const u = userOf(req); if (!u) return send(res, 401, { error: '请先登录' });
       if (limited('a' + u.id, 20, 10e3)) return send(res, 429, { error: '操作太频繁，请稍等' });
       try {
@@ -686,6 +729,12 @@ const server = http.createServer(async (req, res) => {
       const body = req.method === 'POST' ? await readBody(req) : {};
       const parts = p.split('/').slice(3); // [section, id, action]
       try {
+        if (parts[0] === 'promo' && req.method === 'GET') return send(res, 200, { ads: PROMO.ads, topics: PROMO.topics, slots: AD_SLOTS });
+        if (parts[0] === 'promo' && req.method === 'POST') {
+          if (Array.isArray(body.ads)) PROMO.ads = body.ads.slice(0, 50).map((a) => ({ id: a.id || crypto.randomBytes(4).toString('hex'), slot: AD_SLOTS[a.slot] ? a.slot : 'side', img: String(a.img || '').slice(0, 500), link: String(a.link || '').slice(0, 500), title: String(a.title || '').slice(0, 80), sponsor: String(a.sponsor || '').slice(0, 40), on: a.on !== false, from: +a.from || 0, until: +a.until || 0 }));
+          if (Array.isArray(body.topics)) PROMO.topics = body.topics.slice(0, 50).map((x) => ({ slug: String(x.slug || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40) || crypto.randomBytes(3).toString('hex'), title: String(x.title || '').slice(0, 60), desc: String(x.desc || '').slice(0, 500), banner: String(x.banner || '').slice(0, 500), color: String(x.color || '#2f6bff').slice(0, 20), keywords: (x.keywords || []).map(String).filter(Boolean).slice(0, 20), marketIds: (x.marketIds || []).map(String).slice(0, 100), sponsor: x.sponsor && x.sponsor.name ? { name: String(x.sponsor.name).slice(0, 40), logo: String(x.sponsor.logo || '').slice(0, 500), link: String(x.sponsor.link || '').slice(0, 500) } : null, on: x.on !== false }));
+          savePromo(); return send(res, 200, { ok: true });
+        }
         if (parts[0] === 'overview') {
           const all = Object.values(E.db.markets), users = Object.values(E.db.users).filter((u) => !u.bot);
           const t24 = Date.now() - 864e5;
@@ -696,7 +745,7 @@ const server = http.createServer(async (req, res) => {
             byKind, news: { daily: N.daily || null, quota: cfg.dailyQuota, total: N.news.length, queued: N.news.filter((n) => n.status === 'queued').length, drafted: N.news.filter((n) => n.status === 'drafted').length, last: newsLast, next: newsNext, running: newsRunning },
             sources: { crypto: { on: cfg.crypto !== false, src: crypto$.src, err: crypto$.err, prices: pricesOut() }, football: { on: !!cfg.footballKey, err: football.err, last: football.last }, esports: { on: !!cfg.esportsKey, err: esports.err, last: esports.last }, us: { on: cfg.usSports !== false, err: usSports.err, last: usSports.last }, ai: { on: !!cfg.llm.apiKey, model: cfg.llm.model, base: cfg.llm.baseUrl } },
             settings: { dailyQuota: cfg.dailyQuota, autoApproveLow: cfg.autoApproveLow, fetchIntervalMin: cfg.fetchIntervalMin, maxAnalyzePerCycle: cfg.maxAnalyzePerCycle, crypto: cfg.crypto !== false, footballMax: cfg.footballMax, esportsMax: cfg.esportsMax, esportsTier: cfg.esportsTier, siteUrl: cfg.siteUrl, siteName: cfg.siteName, footballKey: cfg.footballKey ? '已配置' : '', esportsKey: cfg.esportsKey ? '已配置' : '' },
-            i18n: I18.stats(), logs: logs.slice(0, 60)
+            i18n: I18.stats(), fees: { rate: E.conf.fee, ref: E.conf.ref, bonus: E.conf.bonus, total: Math.round(Object.values(E.db.users).reduce((a, u) => a + (u.fees || 0), 0)), refPaid: Math.round(Object.values(E.db.users).reduce((a, u) => a + (u.refEarned || 0), 0)), invited: Object.values(E.db.users).filter((u) => u.ref).length }, logs: logs.slice(0, 60)
           });
         }
         if (parts[0] === 'news' && req.method === 'GET') return send(res, 200, N.news.filter((n) => n.status === 'drafted').concat(N.news.filter((n) => n.status !== 'drafted').slice(0, 200)).map((n) => ({ id: n.id, t: n.t, cat: n.cat, title: n.title, link: n.link, src: n.src, status: n.status, reject: n.reject, draft: n.draft, mid: n.mid, score: n.score })));
@@ -709,12 +758,15 @@ const server = http.createServer(async (req, res) => {
         if (parts[0] === 'fetch') { newsCycle(); return send(res, 200, { ok: true }); }
         if (parts[0] === 'sources') { await Promise.all([football.run(cfg), esports.run(cfg), usSports.run(cfg)]); await crypto$.fetch(); crypto$.tick(cfg); return send(res, 200, { ok: true }); }
         if (parts[0] === 'settings') {
-          const allow = ['i18n', 'i18nDailyCalls', 'articles', 'articlesPerDay', 'usSports', 'translate', 'dailyQuota', 'autoApproveLow', 'fetchIntervalMin', 'maxAnalyzePerCycle', 'crypto', 'footballMax', 'esportsMax', 'esportsTier', 'siteUrl', 'siteName', 'footballKey', 'esportsKey'];
+          const allow = ['feeRate', 'refRate', 'refBonus', 'i18n', 'i18nDailyCalls', 'articles', 'articlesPerDay', 'usSports', 'translate', 'dailyQuota', 'autoApproveLow', 'fetchIntervalMin', 'maxAnalyzePerCycle', 'crypto', 'footballMax', 'esportsMax', 'esportsTier', 'siteUrl', 'siteName', 'footballKey', 'esportsKey'];
           const patch = {}; for (const k of allow) if (k in body && body[k] !== '已配置') patch[k] = body[k];
           if ('fetchIntervalMin' in patch) patch.fetchIntervalMin = Math.max(2, Math.min(120, +patch.fetchIntervalMin || 10));
           if ('dailyQuota' in patch) patch.dailyQuota = Math.max(0, Math.min(100, +patch.dailyQuota || 0));
           if ('maxAnalyzePerCycle' in patch) patch.maxAnalyzePerCycle = Math.max(0, Math.min(50, +patch.maxAnalyzePerCycle || 0));
-          saveCfg(patch); log('[设置] 已更新 ' + Object.keys(patch).join(', '));
+          if ('feeRate' in patch) patch.feeRate = Math.max(0, Math.min(0.05, +patch.feeRate || 0));
+          if ('refRate' in patch) patch.refRate = Math.max(0, Math.min(0.8, +patch.refRate || 0));
+          if ('refBonus' in patch) patch.refBonus = Math.max(0, Math.min(1000, +patch.refBonus || 0));
+          saveCfg(patch); applyConf(); log('[设置] 已更新 ' + Object.keys(patch).join(', '));
           return send(res, 200, { ok: true });
         }
         if (parts[0] === 'markets' && req.method === 'GET') {
