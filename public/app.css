@@ -506,3 +506,4 @@ a.card,.mcard{color:inherit}
 .pc-tip b{display:block;font-size:14px}.pc-tip span{display:block;opacity:.75}
 .pc-sub{font-size:12px;color:var(--muted);font-weight:600;margin:6px 0 -4px}
 @media (max-width:600px){.pc-wrap{height:240px}.pc-price{font-size:24px}.kpi{min-width:0;flex:1}}
+.pc-bar .seg{flex-wrap:nowrap}.pc-bar .seg button{white-space:nowrap}

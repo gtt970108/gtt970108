@@ -446,7 +446,7 @@ function renderHero() {
 /* ---------- 市场详情 ---------- */
 let CUR = null, curLoadT = 0;
 /* ---------- 实时价格图（加密货币题目） ---------- */
-const PC = { el: null, m: null, tf: 'live', type: 'line', data: [], view: null, raf: 0, hover: null, anim: null, timer: 0 };
+const PC = { el: null, m: null, tf: '1h', type: 'line', data: [], view: null, raf: 0, hover: null, anim: null, timer: 0 };
 function pcCountdown(t) { const s = Math.max(0, Math.floor((t - now()) / 1000)); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), mi = Math.floor(s % 3600 / 60), se = s % 60, z = (x) => String(x).padStart(2, '0'); return (d ? d + '天 ' : '') + z(h) + ':' + z(mi) + ':' + z(se); }
 function pcHTML(m) {
   const meta = m.meta || {}, sym = meta.sym || m.sym;
@@ -495,7 +495,8 @@ function pcDraw() {
   const padL = 8, padR = 100, padT = 16, padB = 26, cw = W - padL - padR, ch = H - padT - padB;
   let lo = Math.min(...d.map((x) => x[3])), hi = Math.max(...d.map((x) => x[2]));
   const refs = []; if (meta.strike) refs.push(meta.strike); if (meta.edges) for (const e of meta.edges) refs.push(e);
-  for (const r of refs) if (Math.abs(r / ((lo + hi) / 2) - 1) < 0.08) { lo = Math.min(lo, r); hi = Math.max(hi, r); }
+  const near = { live: 0.004, '1h': 0.012, '1d': 0.04, '1w': 0.1 }[PC.tf] || 0.05;
+  for (const r of refs) if (Math.abs(r / ((lo + hi) / 2) - 1) < near) { lo = Math.min(lo, r); hi = Math.max(hi, r); }
   const span = (hi - lo) || hi * 0.001; lo -= span * 0.12; hi += span * 0.12;
   const t0 = d[0][0], t1 = Math.max(d[d.length - 1][0], t0 + 1);
   const X = (t) => padL + cw * (t - t0) / (t1 - t0), Y = (v) => padT + ch * (1 - (v - lo) / (hi - lo));
@@ -523,7 +524,8 @@ function pcDraw() {
     path(); g.strokeStyle = col; g.lineWidth = 2.2; g.lineJoin = 'round'; g.stroke(); g.lineWidth = 1;
   }
   // 目标价线
-  const pill = (y, text, bg, fg) => { g.font = '600 11px ui-sans-serif,system-ui'; const w = g.measureText(text).width + 14; const x = padL + cw + 4; g.fillStyle = bg; g.beginPath(); g.roundRect ? g.roundRect(x, y - 10, w, 20, 10) : g.rect(x, y - 10, w, 20); g.fill(); g.fillStyle = fg; g.textBaseline = 'middle'; g.fillText(text, x + 7, y); };
+  const pill = (y, text, bg, fg) => { g.font = '600 11px ui-sans-serif,system-ui'; const w = g.measureText(text).width + 14; const x = Math.min(padL + cw + 4, W - w - 4); g.fillStyle = bg; g.beginPath(); g.roundRect ? g.roundRect(x, y - 10, w, 20, 10) : g.rect(x, y - 10, w, 20); g.fill(); g.fillStyle = fg; g.textBaseline = 'middle'; g.fillText(text, x + 7, y); };
+  if (meta.strike && (meta.strike < lo || meta.strike > hi)) { const up = meta.strike > hi, gp = (meta.strike / live - 1) * 100; pill(up ? padT + 10 : padT + ch - 10, (up ? '↑ ' : '↓ ') + T('目标') + ' $' + fmtPrice(meta.strike) + ` (${gp >= 0 ? '+' : ''}${gp.toFixed(2)}%)`, cText, '#fff'); }
   if (meta.strike && meta.strike >= lo && meta.strike <= hi) { const y = Y(meta.strike); g.strokeStyle = cText; g.globalAlpha = 0.55; g.setLineDash([6, 5]); g.beginPath(); g.moveTo(padL, y); g.lineTo(padL + cw, y); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; pill(y, T('目标') + ' $' + fmtPrice(meta.strike), cText, '#fff'); }
   // 最新价标签 + 跳动的点
   const ly = Y(live), lx = X(d[d.length - 1][0]);
