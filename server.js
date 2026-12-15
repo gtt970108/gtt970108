@@ -294,6 +294,23 @@ function validateDraft(a, n) {
   }
   return { draft: Object.assign(base, { p: Math.round(clamp((a.probs || [])[0] || 0.5) * 100) / 100 }) };
 }
+const REVIEW_PROMPT = `你是预测市场的题目审核员，负责在题目上线前做最后一道逻辑检查。逐条检查：
+1. 题目、结算规则、截止时间之间是否自洽。例如“常规赛中夺得超级碗冠军”是错的（超级碗属于季后赛）；“1 月举行的赛事”截止时间却在 3 月以后也不合理。
+2. 赛事、联赛、球队、人物、产品、年份等事实前提是否明显有误。
+3. 结果能否在截止时间前由公开权威来源客观判定，规则里有没有含糊、两可的地方。
+4. 题目是否中立，有没有涉及暴力、伤亡、军事行动结果等不允许的内容。
+5. 文字是否通顺、简洁，二元题是否以“吗？”结尾。
+如果只有措辞或小的逻辑问题，直接修好；如果题目根本无法成立（事实错误无法修正、结果无法客观判定、内容不合规），pass 设为 false。
+只输出 JSON：{"pass": true 或 false, "problems": "发现的问题，没有就写空字符串", "title": "修正后的题目（无修改则原样返回）", "rules": "修正后的结算规则（无修改则原样返回）"}`;
+async function reviewDraft(d) {
+  if (cfg.aiReview === false) return { ok: true };
+  const r = await chatJSON(REVIEW_PROMPT, `当前时间：${new Date().toISOString()}\n题目：${d.title}\n类型：${d.outcomes ? '多选：' + d.outcomes.join(' / ') : '是/否'}\n截止时间：${new Date(d.closeAt).toISOString()}\n结算规则：${d.rules}\n结算来源：${d.source}`, 45000);
+  if (r.pass === false) return { ok: false, why: String(r.problems || '逻辑检查未通过').slice(0, 100) };
+  const t = String(r.title || '').trim(), ru = String(r.rules || '').trim();
+  if (t.length >= 6 && t.length <= 80 && !hitBlacklist(t) && t !== d.title) { log(`[自审修正] ${d.title} → ${t}`); d.title = t; }
+  if (ru.length >= 10 && ru.length <= 500 && !hitBlacklist(ru)) d.rules = ru;
+  return { ok: true };
+}
 async function analyze(n) {
   const bad = hitBlacklist(n.title); if (bad) { n.status = 'rejected'; n.reject = '命中禁止词：' + bad; return; }
   if (!cfg.llm.apiKey) { n.status = 'queued'; n.reject = '未配置 AI 接口 Key'; return; }
@@ -301,6 +318,8 @@ async function analyze(n) {
   try {
     const v = validateDraft(await askLLM(n), n);
     if (v.reject) { n.status = 'rejected'; n.reject = v.reject; return; }
+    const rv = await reviewDraft(v.draft);
+    if (!rv.ok) { n.status = 'rejected'; n.reject = 'AI 自审未通过：' + rv.why; log('[自审拒绝] ' + v.draft.title + '：' + rv.why); return; }
     n.draft = v.draft; n.status = 'drafted'; delete n.reject;
     if (cfg.autoApproveLow && v.draft.risk !== '高') publishNews(n);
   } catch (e) {
@@ -523,6 +542,7 @@ function sportOf(m) {
   for (const key in KW) if (KW[key].test(m.title)) return key;
   return 'other';
 }
+const SUM = (m, light) => Object.assign(E.summary(m, light), { sp: sportOf(m) });
 const isNewsM = (m) => (m.auto && m.auto.kind === 'news') || (!CORE.includes(m.cat) && !(m.auto && ['crypto', 'football', 'us', 'esports'].includes(m.auto.kind)));
 // 话题热度：成交量 + 新闻被多少家媒体报道 + AI 评估的话题热度
 function heat(m) {
@@ -546,18 +566,23 @@ function listMarkets({ cat, group, kind, lg, sport, sort = 'hot', status = 'open
     new: (a, b) => b.createdAt - a.createdAt, end: (a, b) => (a.status === 'open' ? a.closeAt : 9e15) - (b.status === 'open' ? b.closeAt : 9e15), vol: (a, b) => b.volume - a.volume
   };
   ms.sort(sorters[sort] || sorters.hot);
-  return { total: ms.length, items: ms.slice(+offset, +offset + Math.min(200, +limit)).map((m) => E.summary(m, true)) };
+  return { total: ms.length, items: ms.slice(+offset, +offset + Math.min(200, +limit)).map((m) => SUM(m, true)) };
 }
 function homeData() {
   const open = Object.values(E.db.markets).filter((m) => visible(m) && E.tradable(m));
-  const S = (m) => E.summary(m, true);
+  const S = (m) => SUM(m, true);
   const byV = open.slice().sort((a, b) => E.vol24(b) + (b.featured ? 2000 : 0) - E.vol24(a) - (a.featured ? 2000 : 0));
   const newsHot = open.filter(isNewsM).sort((a, b) => heat(b) - heat(a));
-  const hero = newsHot.concat(byV.filter((m) => !isNewsM(m))).slice(0, 2).map((m) => E.summary(m));
+  const hero = newsHot.concat(byV.filter((m) => !isNewsM(m))).slice(0, 2).map((m) => SUM(m));
   // 热门话题：按进行中的市场数量统计联赛、游戏、币种和新闻分类
-  const tc = {}; for (const m of open) { const k = lgOf(m); if (!k) continue; tc[k] = tc[k] || { label: k, n: 0, v: 0, kind: m.auto ? m.auto.kind : 'manual', img: m.auto && m.auto.meta ? (m.auto.kind === 'crypto' ? 'coin:' + m.auto.meta.sym : m.auto.meta.emblem || '') : '' }; tc[k].n++; tc[k].v += E.vol24(m); }
+  const CATIC = { 科技: '💡', 经济: '📈', 娱乐: '🎬', 热点: '🔥', 国际: '🌐', 地缘政治: '🌍', 天气: '🌦️', 社区: '💬', 其他: '📌' };
+  const tc = {}; for (const m of open) {
+    let k = lgOf(m); if (!k) continue; let extra = {};
+    const sp = sportOf(m);
+    if (k === m.cat && sp && SPORTS[sp]) { k = SPORTS[sp].zh; extra = { sport: sp, ic: SPORTS[sp].ic }; } else if (k === m.cat) extra = { cat: m.cat, ic: CATIC[m.cat] || '📌' };
+    tc[k] = tc[k] || Object.assign({ label: k, n: 0, v: 0, kind: m.auto ? m.auto.kind : 'manual', img: m.auto && m.auto.meta ? (m.auto.kind === 'crypto' ? 'coin:' + m.auto.meta.sym : m.auto.meta.emblem || '') : '' }, extra); tc[k].n++; tc[k].v += E.vol24(m); }
   const topics = Object.values(tc).sort((a, b) => b.v + b.n * 50 - a.v - a.n * 50).slice(0, 18);
-  const movers = open.map((m) => ({ m, c: Math.abs(E.change24(m, m.outcomes.length === 2 && m.outcomes[0] === '是' ? 0 : probs(m).indexOf(Math.max(...probs(m))))) })).sort((a, b) => b.c - a.c).slice(0, 5).map((x) => S(x.m));
+  const movers = open.filter((m) => !(m.auto && m.auto.kind === 'crypto')).map((m) => ({ m, c: Math.abs(E.change24(m, m.outcomes.length === 2 && m.outcomes[0] === '是' ? 0 : probs(m).indexOf(Math.max(...probs(m))))) })).sort((a, b) => b.c - a.c).slice(0, 5).map((x) => S(x.m));
   const closing = open.slice().sort((a, b) => a.closeAt - b.closeAt).slice(0, 5).map(S);
   const fresh = open.slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, 5).map(S);
   const cats = {}; for (const m of Object.values(E.db.markets)) if (visible(m) && m.status !== 'resolved') cats[m.cat] = (cats[m.cat] || 0) + 1;
@@ -578,12 +603,12 @@ function newsOne(id, uid) {
   const n = N.news.find((x) => x.id === id); if (!n) return null;
   const m = n.mid && E.get(n.mid);
   return { id: n.id, t: n.t, cat: n.cat, title: n.btitle || n.zt || n.title, orig: n.zt ? n.title : '', lead: n.lead || '', body: n.body || null, refs: n.refs || null, likes: (n.likes || []).length, liked: !!(uid && (n.likes || []).includes(uid)), comments: (n.comments || []).slice(0, 100).map((c) => ({ id: c.id, name: c.name, text: c.text, t: c.t, likes: (c.likes || []).length, liked: !!(uid && (c.likes || []).includes(uid)) })), desc: (n.zd || n.desc || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), origDesc: n.zd ? n.desc : '', link: n.link, src: n.src, img: n.img || '',
-    market: m && !m.hidden ? E.summary(m, true) : null, more: newsList({ cat: n.cat, limit: 9 }).filter((x) => x.id !== n.id).slice(0, 8) };
+    market: m && !m.hidden ? SUM(m, true) : null, more: newsList({ cat: n.cat, limit: 9 }).filter((x) => x.id !== n.id).slice(0, 8) };
 }
 function topicData(tp) {
   const kws = (tp.keywords || []).map((k) => String(k).toLowerCase()).filter(Boolean);
   const hit = (txt) => kws.some((k) => String(txt).toLowerCase().includes(k));
-  const ms = Object.values(E.db.markets).filter((m) => !m.hidden && ((tp.marketIds || []).includes(m.id) || (kws.length && hit(m.title + ' ' + m.outcomes.join(' '))))).sort((a, b) => (a.status === 'resolved') - (b.status === 'resolved') || heat(b) - heat(a)).slice(0, 60).map((m) => E.summary(m, true));
+  const ms = Object.values(E.db.markets).filter((m) => !m.hidden && ((tp.marketIds || []).includes(m.id) || (kws.length && hit(m.title + ' ' + m.outcomes.join(' '))))).sort((a, b) => (a.status === 'resolved') - (b.status === 'resolved') || heat(b) - heat(a)).slice(0, 60).map((m) => SUM(m, true));
   const news = kws.length ? newsList({ limit: 200 }).filter((n) => hit(n.title + ' ' + n.desc)).slice(0, 12) : [];
   return { slug: tp.slug, title: tp.title, desc: tp.desc || '', banner: tp.banner || '', color: tp.color || '#2f6bff', sponsor: tp.sponsor || null, markets: ms, news };
 }
@@ -633,7 +658,7 @@ function layoutZh(req, { title, desc, canonical, body, jsonld, init, og }) {
 <link rel="stylesheet" href="/static/app.css?v=${ASSET_V}">
 ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(/</g, '\\u003c')}</script>` : ''}
 </head><body><div id="root">${body}</div>
-<script>window.__INIT__=${JSON.stringify(init || {}).replace(/</g, '\\u003c')};window.__SITE__=${JSON.stringify({ name, fee: E.conf.fee, refRate: E.conf.ref, refBonus: E.conf.bonus, lang: req.lang || 'zh', langs: Object.assign({ zh: '简体中文' }, Object.fromEntries(LANG_KEYS.map((l) => [l, LANGS[l].name]))) })};</script>
+<script>window.__INIT__=${JSON.stringify(init || {}).replace(/</g, '\\u003c')};window.__SITE__=${JSON.stringify({ name, cats: CATS, fee: E.conf.fee, refRate: E.conf.ref, refBonus: E.conf.bonus, lang: req.lang || 'zh', langs: Object.assign({ zh: '简体中文' }, Object.fromEntries(LANG_KEYS.map((l) => [l, LANGS[l].name]))) })};</script>
 <script src="/static/app.js?v=${ASSET_V}" defer></script></body></html>`;
 }
 // 给搜索引擎看的静态内容（前端脚本加载后会替换为交互界面）
@@ -656,7 +681,7 @@ function pageCat(req, cat) {
   return layout(req, { title: `${cat}预测市场`, desc: `${cat}相关的预测市场：实时概率、走势和讨论。当前共有 ${L.total} 个进行中的${cat}预测。`, canonical: '/c/' + encodeURIComponent(cat), body, init: { route: 'cat', cat } });
 }
 function pageMarket(req, m) {
-  const s = E.summary(m), p = s.p;
+  const s = SUM(m), p = s.p;
   const lead = m.type === 'binary' ? `“是”的概率 ${pct(p[0])}` : m.outcomes.map((o, i) => `${o} ${pct(p[i])}`).join('，');
   const desc = `${m.title} 当前市场预测：${lead}。${m.desc || ''} 截止时间 ${bjLabel(m.closeAt)}（北京时间）。`;
   const crumbs = { '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: '首页', item: siteUrl(req) + '/' }, { '@type': 'ListItem', position: 2, name: m.cat, item: siteUrl(req) + '/c/' + encodeURIComponent(m.cat) }, { '@type': 'ListItem', position: 3, name: m.title }] };
@@ -756,7 +781,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/markets') return send(res, 200, listMarkets(Object.fromEntries(url.searchParams)));
       if (p.startsWith('/api/market/')) {
         const m = E.get(p.split('/')[3]); if (!m || !visible(m)) return send(res, 404, { error: '找不到这个市场' });
-        const s = E.summary(m);
+        const s = SUM(m);
         s.trades = E.db.trades.filter((t) => t.mid === m.id).slice(0, 30).map((t) => E.pubTrade(t));
         const H = []; for (const uidv in E.db.pos) { const pm = E.db.pos[uidv][m.id]; if (!pm) continue; const u = E.db.users[uidv]; for (const i in pm) H.push({ name: u ? u.name : '?', i: +i, sh: Math.round(pm[i].sh) }); }
         s.holdersTop = m.outcomes.map((_, i) => H.filter((h) => h.i === i).sort((a, b) => b.sh - a.sh).slice(0, 6));
@@ -808,7 +833,7 @@ const server = http.createServer(async (req, res) => {
         if (p === '/api/trade') {
           const m = E.get(body.mid); if (!m || !visible(m)) throw new Error('找不到这个市场');
           const r = body.side === 'sell' ? E.sell(u, m, +body.i, +body.shares) : E.buy(u, m, +body.i, +body.amount);
-          return send(res, 200, { ok: true, result: r, me: meOut(u), market: E.summary(m) });
+          return send(res, 200, { ok: true, result: r, me: meOut(u), market: SUM(m) });
         }
         if (p === '/api/comment') {
           const m = E.get(body.mid); if (!m) throw new Error('找不到这个市场');
@@ -856,9 +881,9 @@ const server = http.createServer(async (req, res) => {
           return send(res, 200, {
             users: users.length, users24: users.filter((u) => u.created > t24).length, markets: all.length, open: all.filter((m) => m.status === 'open').length,
             trades24: E.db.trades.filter((t) => t.t > t24 && !t.bot).length, volume24: Math.round(E.db.trades.filter((t) => t.t > t24).reduce((a, t) => a + t.amt, 0)),
-            byKind, news: { daily: N.daily || null, quota: cfg.dailyQuota, total: N.news.length, queued: N.news.filter((n) => n.status === 'queued').length, drafted: N.news.filter((n) => n.status === 'drafted').length, last: newsLast, next: newsNext, running: newsRunning },
+            boards: (() => { const op = all.filter((m) => !m.hidden && m.status === 'open'); return FILL.map((b) => ({ name: b.sport || b.cat, n: op.filter((m) => b.sport ? sportOf(m) === b.key : m.cat === b.cat).length })).concat([{ name: '加密货币', n: op.filter((m) => m.cat === '加密货币').length }, { name: '电竞', n: op.filter((m) => m.cat === '电竞').length }]); })(), fill: { on: cfg.autoFill !== false, today: (N.fill && N.fill.n) || 0, cap: cfg.fillPerDay != null ? +cfg.fillPerDay : 15 }, byKind, news: { daily: N.daily || null, quota: cfg.dailyQuota, total: N.news.length, queued: N.news.filter((n) => n.status === 'queued').length, drafted: N.news.filter((n) => n.status === 'drafted').length, last: newsLast, next: newsNext, running: newsRunning },
             sources: { crypto: { on: cfg.crypto !== false, src: crypto$.src, err: crypto$.err, prices: pricesOut() }, football: { on: !!cfg.footballKey, err: football.err, last: football.last }, esports: { on: !!cfg.esportsKey, err: esports.err, last: esports.last }, us: { on: cfg.usSports !== false, err: usSports.err, last: usSports.last }, ai: { on: !!cfg.llm.apiKey, model: cfg.llm.model, base: cfg.llm.baseUrl } },
-            settings: { dailyQuota: cfg.dailyQuota, autoApproveLow: cfg.autoApproveLow, fetchIntervalMin: cfg.fetchIntervalMin, maxAnalyzePerCycle: cfg.maxAnalyzePerCycle, crypto: cfg.crypto !== false, footballMax: cfg.footballMax, esportsMax: cfg.esportsMax, esportsTier: cfg.esportsTier, siteUrl: cfg.siteUrl, siteName: cfg.siteName, footballKey: cfg.footballKey ? '已配置' : '', tgToken: cfg.tgToken ? '已配置' : '', tgChat: cfg.tgChat || '', tgMax: cfg.tgMax || 20, esportsKey: cfg.esportsKey ? '已配置' : '' },
+            settings: { dailyQuota: cfg.dailyQuota, autoApproveLow: cfg.autoApproveLow, fetchIntervalMin: cfg.fetchIntervalMin, maxAnalyzePerCycle: cfg.maxAnalyzePerCycle, crypto: cfg.crypto !== false, footballMax: cfg.footballMax, esportsMax: cfg.esportsMax, esportsTier: cfg.esportsTier, siteUrl: cfg.siteUrl, siteName: cfg.siteName, footballKey: cfg.footballKey ? '已配置' : '', tgToken: cfg.tgToken ? '已配置' : '', tgChat: cfg.tgChat || '', tgMax: cfg.tgMax || 20, esportsKey: cfg.esportsKey ? '已配置' : '', autoFill: cfg.autoFill !== false, fillPerDay: cfg.fillPerDay != null ? +cfg.fillPerDay : 15, ufc: cfg.ufc !== false, f1: cfg.f1 !== false, usSports: cfg.usSports !== false, articles: cfg.articles !== false, articlesPerDay: +cfg.articlesPerDay || 30, translate: cfg.translate !== false, aiReview: cfg.aiReview !== false, cats: CATS },
             tg: { on: !!(cfg.tgToken && cfg.tgChat), url: !!pubUrl(), err: TG.err, sent: TG.sent, last: TG.last }, i18n: I18.stats(), fees: { rate: E.conf.fee, ref: E.conf.ref, bonus: E.conf.bonus, total: Math.round(Object.values(E.db.users).reduce((a, u) => a + (u.fees || 0), 0)), refPaid: Math.round(Object.values(E.db.users).reduce((a, u) => a + (u.refEarned || 0), 0)), invited: Object.values(E.db.users).filter((u) => u.ref).length }, logs: logs.slice(0, 60)
           });
         }
@@ -869,18 +894,31 @@ const server = http.createServer(async (req, res) => {
           if (parts[2] === 'reject') { n.status = 'rejected'; n.reject = '管理员拒绝'; newsDirty = true; return send(res, 200, { ok: true }); }
           if (parts[2] === 'analyze') { n.status = 'queued'; n.tries = 0; await analyze(n); newsDirty = true; return send(res, 200, { ok: true, status: n.status, reject: n.reject }); }
         }
+        if (parts[0] === 'comments' && req.method === 'GET') {
+          const L = [];
+          for (const m of Object.values(E.db.markets)) for (const c of m.comments || []) L.push({ kind: 'm', pid: m.id, ptitle: m.title, id: c.id, name: c.name, text: c.text, t: c.t });
+          for (const n of N.news) for (const c of n.comments || []) L.push({ kind: 'n', pid: n.id, ptitle: n.btitle || n.zt || n.title, id: c.id, name: c.name, text: c.text, t: c.t, likes: (c.likes || []).length });
+          return send(res, 200, L.sort((a, b) => b.t - a.t).slice(0, 300));
+        }
+        if (parts[0] === 'comments' && parts[1] === 'del') {
+          const host = body.kind === 'n' ? N.news.find((x) => x.id === body.pid) : E.get(body.pid); if (!host) throw new Error('找不到这条内容');
+          host.comments = (host.comments || []).filter((c) => c.id !== body.id); if (body.kind === 'n') newsDirty = true; else E.touch();
+          return send(res, 200, { ok: true });
+        }
         if (parts[0] === 'tgtest') { await tgSend(`👋 测试消息：${esc(cfg.siteName)}预测市场已连接到这个频道。\n${pubUrl() || '（请先在设置里填写网站地址）'}`); return send(res, 200, { ok: true }); }
         if (parts[0] === 'fetch') { newsCycle(); return send(res, 200, { ok: true }); }
         if (parts[0] === 'fill') { fillBoards(); return send(res, 200, { ok: true }); }
         if (parts[0] === 'sources') { await Promise.all([football.run(cfg), esports.run(cfg), usSports.run(cfg)]); await crypto$.fetch(); crypto$.tick(cfg); return send(res, 200, { ok: true }); }
         if (parts[0] === 'settings') {
-          const allow = ['autoFill', 'fillPerDay', 'tgToken', 'tgChat', 'tgMax', 'ufc', 'f1', 'feeRate', 'refRate', 'refBonus', 'i18n', 'i18nDailyCalls', 'articles', 'articlesPerDay', 'usSports', 'translate', 'dailyQuota', 'autoApproveLow', 'fetchIntervalMin', 'maxAnalyzePerCycle', 'crypto', 'footballMax', 'esportsMax', 'esportsTier', 'siteUrl', 'siteName', 'footballKey', 'esportsKey'];
+          const allow = ['aiReview', 'autoFill', 'fillPerDay', 'tgToken', 'tgChat', 'tgMax', 'ufc', 'f1', 'feeRate', 'refRate', 'refBonus', 'i18n', 'i18nDailyCalls', 'articles', 'articlesPerDay', 'usSports', 'translate', 'dailyQuota', 'autoApproveLow', 'fetchIntervalMin', 'maxAnalyzePerCycle', 'crypto', 'footballMax', 'esportsMax', 'esportsTier', 'siteUrl', 'siteName', 'footballKey', 'esportsKey'];
           const patch = {}; for (const k of allow) if (k in body && body[k] !== '已配置') patch[k] = body[k];
           if ('fetchIntervalMin' in patch) patch.fetchIntervalMin = Math.max(2, Math.min(120, +patch.fetchIntervalMin || 10));
           if ('dailyQuota' in patch) patch.dailyQuota = Math.max(0, Math.min(100, +patch.dailyQuota || 0));
           if ('maxAnalyzePerCycle' in patch) patch.maxAnalyzePerCycle = Math.max(0, Math.min(50, +patch.maxAnalyzePerCycle || 0));
           if ('feeRate' in patch) patch.feeRate = Math.max(0, Math.min(0.05, +patch.feeRate || 0));
           if ('refRate' in patch) patch.refRate = Math.max(0, Math.min(0.8, +patch.refRate || 0));
+          if ('fillPerDay' in patch) patch.fillPerDay = Math.max(0, Math.min(60, +patch.fillPerDay || 0));
+          if ('articlesPerDay' in patch) patch.articlesPerDay = Math.max(0, Math.min(200, +patch.articlesPerDay || 0));
           if ('refBonus' in patch) patch.refBonus = Math.max(0, Math.min(1000, +patch.refBonus || 0));
           saveCfg(patch); applyConf(); log('[设置] 已更新 ' + Object.keys(patch).join(', '));
           return send(res, 200, { ok: true });
@@ -889,7 +927,7 @@ const server = http.createServer(async (req, res) => {
           const st = url.searchParams.get('status') || 'all';
           let ms = Object.values(E.db.markets); if (st !== 'all') ms = ms.filter((m) => (st === 'pending' ? m.status === 'closed' : m.status === st));
           ms.sort((a, b) => b.createdAt - a.createdAt);
-          return send(res, 200, ms.slice(0, 300).map((m) => Object.assign(E.summary(m, true), { hidden: !!m.hidden, rules: m.rules, source: m.source })));
+          return send(res, 200, ms.slice(0, 300).map((m) => Object.assign(SUM(m, true), { hidden: !!m.hidden, rules: m.rules, source: m.source })));
         }
         if (parts[0] === 'market' && !parts[1] && req.method === 'POST') {
           const outs = Array.isArray(body.outcomes) && body.outcomes.length > 2 ? body.outcomes : null;

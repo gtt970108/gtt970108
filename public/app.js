@@ -64,7 +64,7 @@ const NEWS_CATS = ['热点', '国际', '地缘政治', '科技', '经济', '娱�
 const fmt = (n) => { n = +n || 0; const a = Math.abs(n); if (LANG !== 'zh') return a >= 1e4 ? new Intl.NumberFormat(LOCALE, { notation: 'compact', maximumFractionDigits: 1 }).format(n) : n.toLocaleString(LOCALE, { maximumFractionDigits: a < 100 ? 1 : 0 }); if (a >= 1e8) return (n / 1e8).toFixed(1) + '亿'; if (a >= 1e4) return (n / 1e4).toFixed(1) + '万'; return n.toLocaleString('zh-CN', { maximumFractionDigits: a < 100 ? 1 : 0 }); };
 const fmtInt = (n) => Math.round(n).toLocaleString('zh-CN');
 const pct = (p) => { const v = p * 100; return (v > 0 && v < 1 ? '<1' : v > 99 && v < 100 ? '>99' : Math.round(v)) + '%'; };
-const cents = (p) => { const v = p * 100; return v < 1 ? '<1¢' : v > 99 ? '>99¢' : (v < 10 ? v.toFixed(1) : Math.round(v)) + '¢'; };
+const cents = (p) => { const v = p * 100; return v < 1 ? '<1¢' : v > 99 ? '>99¢' : Math.round(v) + '¢'; };
 const signed = (n) => (n >= 0 ? '+' : '') + fmt(n);
 const fmtPrice = (x) => (x >= 100 ? Math.round(x).toLocaleString('en-US') : x >= 1 ? x.toFixed(2) : x.toFixed(4));
 const ago = (t) => { const s = (now() - t) / 1e3; if (s < 60) return '刚刚'; if (s < 3600) return Math.floor(s / 60) + ' 分钟前'; if (s < 86400) return Math.floor(s / 3600) + ' 小时前'; return Math.floor(s / 86400) + ' 天前'; };
@@ -144,7 +144,7 @@ function shell() {
     <a class="logo" href="/" data-link><span class="logo-mark">知</span>${esc(SITE.name)}<i>预测市场</i></a>
     <input id="search" type="search" placeholder="搜索比特币、球队、游戏…" autocomplete="off">
     <nav class="nav" id="nav">
-      <a href="/" data-link data-r="home">市场</a><a href="/news" data-link data-r="news">新闻</a><a href="/leaders" data-link data-r="leaders">排行榜</a><a href="/invite" data-link data-r="invite">🎁 邀请返佣</a>
+      <a href="/leaders" data-link data-r="leaders">排行榜</a><a href="/invite" data-link data-r="invite">🎁 邀请返佣</a>
       <a href="/activity" data-link data-r="activity">动态</a><a href="/portfolio" data-link data-r="portfolio">持仓</a>
     </nav>
     <button class="langbtn" data-act="lang" title="Language">🌐 <span>${esc(LANGS[LANG])}</span></button>
@@ -182,14 +182,14 @@ let R = { name: 'home' };
 function parse(path) {
   path = stripLang(decodeURIComponent(path)); let m;
   if (path === '/' || path === '') return { name: 'home' };
-  if ((m = path.match(/^\/c\/([^/]+)/))) return { name: 'cat', cat: m[1] };
+  if ((m = path.match(/^\/c\/([^/]+)/))) return (SITE.cats || []).length && !SITE.cats.includes(m[1]) ? { name: '404' } : { name: 'cat', cat: m[1] };
   if ((m = path.match(/^\/s\/([a-z0-9]+)/))) return { name: 'cat', cat: '体育', sport: m[1] };
   if ((m = path.match(/^\/m\/([a-z0-9]+)/i))) return { name: 'market', id: m[1] };
   if ((m = path.match(/^\/news\/feed(?:\/([^/]+))?/))) return { name: 'feed', cat: m[1] || '' };
   if (/^\/news\/?$/.test(path)) return { name: 'newsm' };
   if ((m = path.match(/^\/n\/([a-f0-9]+)/))) return { name: 'article', id: m[1] };
   if ((m = path.match(/^\/news\/([^/]+)/))) return { name: 'feed', cat: m[1] };
-  const k = path.replace(/^\//, '').replace(/\/$/, '');
+  let k = path.replace(/^\//, '').replace(/\/$/, ''); k = ({ leaderboard: 'leaders', rank: 'leaders', ranking: 'leaders', positions: 'portfolio', me: 'portfolio', rules: 'about', help: 'about' })[k] || k;
   if ((m = path.match(/^\/t\/([a-z0-9-]+)/))) return { name: 'topic', slug: m[1] };
   return ['portfolio', 'leaders', 'activity', 'wallet', 'about', 'invite'].includes(k) ? { name: k } : { name: '404' };
 }
@@ -263,10 +263,13 @@ function cardOld(m) {
 }
 /* ---------- 新版卡片 ---------- */
 const KIND_ICON = { football: '⚽', us: '🏆', esports: '🎮', crypto: '₿' };
+const SPI = { football: ['⚽', '足球'], basketball: ['🏀', '篮球'], nfl: ['🏈', '橄榄球'], hockey: ['🏒', '冰球'], baseball: ['⚾', '棒球'], ufc: ['🥊', '格斗'], f1: ['🏎️', '赛车'], tennis: ['🎾', '网球'], golf: ['⛳', '高尔夫'], cricket: ['🏏', '板球'] };
+const CATI = { 科技: '💡', 经济: '📈', 娱乐: '🎬', 热点: '🔥', 国际: '🌐', 地缘政治: '🌍', 天气: '🌦️', 社区: '💬', 电竞: '🎮', 加密货币: '₿', 体育: '🏆', 其他: '📌' };
+const hasPic = (m) => !!(m.sym || m.img || m.emblem || (m.logos && m.logos[0]));
 function cardHead(m) {
-  const ic = m.sym ? `<img src="${COINIMG(m.sym)}" alt="" onerror="this.remove()">` : m.emblem ? `<img src="${esc(m.emblem)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : `<span>${KIND_ICON[m.auto] || '📰'}</span>`;
+  const sp = SPI[m.sp], ic = m.sym ? `<img src="${COINIMG(m.sym)}" alt="" onerror="this.remove()">` : m.emblem ? `<img src="${esc(m.emblem)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : `<span>${sp ? sp[0] : CATI[m.cat] || KIND_ICON[m.auto] || '📌'}</span>`;
   const st = m.status === 'resolved' ? `<span class="st done">已结算</span>` : m.live && /进行中/.test(m.live.status || '') ? `<span class="st live">● 直播</span>` : m.status !== 'open' || m.closeAt <= now() ? `<span class="st">等待结算</span>` : ['football', 'us', 'esports'].includes(m.auto) ? `<span class="st">${dstr(m.closeAt).slice(5)}</span>` : `<span class="st">${left(m.closeAt)}</span>`;
-  return `<div class="c2-head"><span class="c2-ic">${ic}</span><span class="c2-lg">${esc(m.lg || m.cat)}${m.sub ? ` · <span class="muted">${esc(m.sub)}</span>` : ''}</span>${st}</div>`;
+  return `<div class="c2-head"><span class="c2-ic">${ic}</span><span class="c2-lg">${esc(m.lg || (sp ? sp[1] : m.cat))}${m.sub ? ` · <span class="muted">${esc(m.sub)}</span>` : ''}</span>${st}</div>`;
 }
 function card(m) {
   const p = m.p, open = m.status === 'open' && m.closeAt > now();
@@ -283,12 +286,12 @@ function card(m) {
   }
   if (m.type === 'binary') {
     return `<a class="card c2" href="${mUrl(m)}" data-link data-mid="${m.id}">${cardHead(m)}
-      <div class="c2-t">${thumb(m, 40)}<div class="tt">${esc(m.title)}</div><div class="gauge" style="--v:${p[0]}"><b class="num" data-p="${m.id}:0">${pct(p[0])}</b><small>概率</small></div></div>
+      <div class="c2-t">${hasPic(m) ? thumb(m, 40) : ''}<div class="tt">${esc(m.title)}</div><div class="gauge" style="--v:${p[0]}"><b class="num" data-p="${m.id}:0">${pct(p[0])}</b><small>概率</small></div></div>
       ${open ? `<div class="yn2"><button class="by" ${tag(0)}>是 <span data-c="${m.id}:0">${cents(p[0])}</span></button><button class="bn" ${tag(1)}>否 <span data-c="${m.id}:1">${cents(p[1])}</span></button></div>` : `<div class="res2">${m.status === 'resolved' ? '结果：' + esc(m.winner === -1 ? '取消' : m.outcomes[m.winner]) : '已停止交易，等待结算'}</div>`}${foot}</a>`;
   }
   const top = p.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 3);
   return `<a class="card c2" href="${mUrl(m)}" data-link data-mid="${m.id}">${cardHead(m)}
-    <div class="c2-t">${thumb(m, 40)}<div class="tt">${esc(m.title)}</div></div>
+    <div class="c2-t">${hasPic(m) ? thumb(m, 40) : ''}<div class="tt">${esc(m.title)}</div></div>
     <div class="orows">${top.map(([v, i]) => `<div class="obar" ${tag(i)}><i style="width:${Math.max(2, v * 100)}%;background:${COLORS[i % 8]}"></i><span class="on">${esc(m.outcomes[i])}</span><span class="mult">${v > 0.005 ? (1 / v).toFixed(1) + '×' : ''}</span><b class="num" data-p="${m.id}:${i}">${pct(v)}</b></div>`).join('')}
     ${m.outcomes.length > 3 ? `<div class="small muted more-o">+${m.outcomes.length - 3} 个选项</div>` : ''}</div>${foot}</a>`;
 }
@@ -325,14 +328,15 @@ function renderHero2(list) {
 }
 function renderTopics(ts) {
   const el = $('#topics'); if (!el) return;
-  const ic = (t) => t.img && t.img.startsWith('coin:') ? `<img src="${COINIMG(t.img.slice(5))}" alt="">` : t.img ? `<img src="${esc(t.img)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : `<span>${KIND_ICON[t.kind] || '📰'}</span>`;
+  const ic = (t) => t.ic ? `<span>${t.ic}</span>` : t.img && t.img.startsWith('coin:') ? `<img src="${COINIMG(t.img.slice(5))}" alt="">` : t.img ? `<img src="${esc(t.img)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : `<span>${KIND_ICON[t.kind] || '📰'}</span>`;
   el.innerHTML = `<button class="tp ${!FRONT.topic ? 'on' : ''}" data-topic="">🔥 全部热门</button>` + (ts || []).map((t) => `<button class="tp ${FRONT.topic === t.label ? 'on' : ''}" data-topic="${esc(t.label)}">${ic(t)}${esc(t.label)}<small>${t.n}</small></button>`).join('');
 }
 async function loadFeed(append) {
   const el = $('#feed'); if (!el) return;
-  const qs = new URLSearchParams({ sort: 'hot', status: 'open', limit: 16, offset: FRONT.offset }); if (FRONT.topic) qs.set('lg', FRONT.topic);
+  const qs = new URLSearchParams({ sort: 'hot', status: 'open', limit: 16, offset: FRONT.offset }); if (FRONT.topic) { const t = ((HOME && HOME.topics) || []).find((x) => x.label === FRONT.topic); if (t && t.sport) qs.set('sport', t.sport); else if (t && t.cat) qs.set('cat', t.cat); else qs.set('lg', FRONT.topic); }
   const L = await api('/api/markets?' + qs);
-  const html = L.items.map(card).join('');
+  const heroIds = !FRONT.topic && HOME ? (HOME.hero || []).map((h) => h.id) : [];
+  const html = L.items.filter((m) => !heroIds.includes(m.id)).map(card).join('');
   el.innerHTML = append ? el.innerHTML + html : html || '<div class="card empty-state">暂无市场</div>';
   placeAds();
   FRONT.offset += L.items.length;
@@ -391,7 +395,7 @@ let HOME = null;
 async function viewHome(app) {
   const cat = R.name === 'cat' ? R.cat : '';
   if (!cat) return viewFront(app);
-  app.innerHTML = `${ME ? '' : `<div class="card welcome"><div><b>欢迎来到${esc(SITE.name)}预测市场</b><br><span>免费领取 1,000 虚拟积分，预测比特币、足球、电竞和热点事件。</span></div><button class="btn" data-act="join">立即领取</button></div>`}
+  app.innerHTML = `${ME ? '' : `<div class="welcome2"><div><b>免费领取 1,000 积分</b><span>预测比特币、足球、NBA、电竞和全球热点，猜中赢积分、冲排行榜。</span></div><button class="btn" data-act="join">立即领取</button></div>`}
     <div class="prices" id="prices"></div><div id="tick"></div>
     <div class="home"><div class="home-main">${cat ? '' : '<div id="hero"></div>'}
       ${cat ? '' : '<div id="boards"></div>'}
@@ -612,7 +616,7 @@ function qcDraw() {
   const padL = 6, padR = 64, padT = 14, padB = 24, cw = W - padL - padR, ch = H - padT - padB;
   const t0 = d[0][0], t1 = d[d.length - 1][0], X = (t) => padL + cw * (t - t0) / Math.max(1, t1 - t0), Y = (v) => padT + ch * (1 - v);
   g.font = '11px ui-sans-serif,system-ui'; g.textBaseline = 'middle';
-  for (const v of [0, 0.25, 0.5, 0.75, 1]) { g.strokeStyle = cLine; g.globalAlpha = v === 0.5 ? 0.9 : 0.5; g.setLineDash(v % 1 ? [2, 4] : []); g.beginPath(); g.moveTo(padL, Y(v)); g.lineTo(padL + cw, Y(v)); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; g.fillStyle = cMuted; g.fillText(v * 100 + '%', padL + cw + 34, Y(v)); }
+  for (const v of [0, 0.25, 0.5, 0.75, 1]) { g.strokeStyle = cLine; g.globalAlpha = v === 0.5 ? 0.9 : 0.5; g.setLineDash(v % 1 ? [2, 4] : []); g.beginPath(); g.moveTo(padL, Y(v)); g.lineTo(padL + cw, Y(v)); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; }
   g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   const tl = (t) => { const x = new Date(t); return t1 - t0 > 2 * DAY ? `${x.getMonth() + 1}/${x.getDate()}` : x.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }); };
   for (let i = 0; i <= 4; i++) { const t = t0 + (t1 - t0) * i / 4; g.fillStyle = cMuted; g.fillText(tl(t), Math.min(padL + cw - 24, Math.max(padL + 24, X(t))), H - 6); }
@@ -633,7 +637,10 @@ function qcDraw() {
   // 右侧标签（避免重叠）
   labels.sort((a, b) => a[0] - b[0]); let lastY = -99;
   g.font = '600 11px ui-sans-serif,system-ui';
-  for (const [y0, i] of labels) { const y = Math.max(y0, lastY + 20); lastY = y; const txt = Math.round(m.p[i] * 100) + '%'; const w = g.measureText(txt).width + 12; g.fillStyle = color(i); g.beginPath(); g.roundRect ? g.roundRect(padL + cw + 4, y - 9, w, 18, 9) : g.rect(padL + cw + 4, y - 9, w, 18); g.fill(); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText(txt, padL + cw + 10, y); }
+  const pys = [];
+  for (const [y0, i] of labels) { const y = Math.max(y0, lastY + 20); lastY = y; pys.push(y); const txt = Math.round(m.p[i] * 100) + '%'; const w = g.measureText(txt).width + 12; g.fillStyle = color(i); g.beginPath(); g.roundRect ? g.roundRect(padL + cw + 4, y - 9, w, 18, 9) : g.rect(padL + cw + 4, y - 9, w, 18); g.fill(); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText(txt, padL + cw + 10, y); }
+  g.font = '11px ui-sans-serif,system-ui'; g.fillStyle = cMuted; g.textBaseline = 'middle';
+  for (const v of [0, 0.25, 0.5, 0.75, 1]) if (pys.every((py) => Math.abs(py - Y(v)) > 14)) g.fillText(v * 100 + '%', padL + cw + 34, Y(v));
   // 悬停
   const tip = document.getElementById('qc-tip');
   if (QC.hover != null && tip) {
@@ -724,8 +731,8 @@ function bookHTML(m, i) {
   for (let c = Math.floor(p * 100) + 1; c <= 99 && asks.length < 5; c++) { const L = c / 100; asks.push([L, b * Math.log(L * (1 - p) / ((1 - L) * p)), b * Math.log((1 - p) / (1 - L))]); }
   for (let c = Math.ceil(p * 100) - 1; c >= 1 && bids.length < 5; c--) { const L = c / 100; const sh = b * Math.log(p * (1 - L) / (L * (1 - p))); bids.push([L, sh, proceedsFor(m, i, sh)]); }
   const mx = Math.max(1, ...asks.map((a) => a[1]), ...bids.map((a) => a[1]));
-  const row = (cls, x) => `<div class="br ${cls}"><i style="width:${x[1] / mx * 100}%"></i><span class="num">${cents(x[0])}</span><span class="num r">${fmt(x[1])}</span><span class="num r">${fmt(x[2])}</span></div>`;
-  return `<div class="bh"><span>价格</span><span class="r">累计份额</span><span class="r">累计积分</span></div>${asks.slice().reverse().map((x) => row('ask', x)).join('')}
+  const row = (cls, x) => `<div class="br ${cls}"><i style="width:${Math.max(3, x[1] / mx * 100)}%"></i><span class="num">${cents(x[0])}</span><span class="num r">${fmt(x[1])} 份</span><span class="num r muted">${fmt(x[2])} 积分</span></div>`;
+  return `<div class="bh"><span>价格</span><span class="r">到这个价位需要成交</span><span class="r">约合</span></div>${asks.slice().reverse().map((x) => row('ask', x)).join('')}
     <div class="mid"><span>当前价 <b class="num" style="color:var(--text)">${cents(p)}</b></span><span>卖盘 ↑ / 买盘 ↓</span></div>${bids.map((x) => row('bid', x)).join('')}`;
 }
 function myPos(mid) { return ME ? ME.positions.filter((x) => x.mid === mid) : []; }

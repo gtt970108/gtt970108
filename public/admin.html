@@ -30,6 +30,7 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 6px;
 .login{max-width:380px;margin:12vh auto}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 16px;border-radius:10px;opacity:0;transition:.2s;pointer-events:none}#toast.show{opacity:1}
 @media(max-width:700px){.two{grid-template-columns:1fr}main{padding:12px}}
+.bgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.bk{display:flex;justify-content:space-between;padding:8px 10px;border-radius:8px;background:#f8fafc;font-size:13px}.bk.low{background:#fef2f2;color:#b91c1c}.edbox{margin-top:8px;padding:10px;border:1px dashed #cbd5e1;border-radius:8px}
 </style></head><body>
 <div id="root"></div><div id="toast"></div>
 <script>
@@ -44,32 +45,34 @@ function toast(m){const e=$('#toast');e.textContent=m;e.classList.add('show');cl
 async function api(p,b){const r=await fetch('/api/admin/'+p,{method:b?'POST':'GET',headers:{'Content-Type':'application/json','X-Admin-Token':TOKEN},body:b?JSON.stringify(b):undefined});const j=await r.json().catch(()=>({}));if(r.status===401){TOKEN='';sessionStorage.removeItem('adm');login();throw new Error('口令错误')}if(!r.ok)throw new Error(j.error||'失败');return j}
 function login(){ $('#root').innerHTML=`<div class="card login"><h2>知几 · 运营后台</h2><label>管理员口令</label><input id="tk" type="password" autocomplete="current-password"><div class="row" style="margin-top:14px"><button class="b p" id="go">登录</button><a class="small" href="/">返回前台</a></div></div>`;
   const f=async()=>{TOKEN=$('#tk').value.trim();try{await api('overview');sessionStorage.setItem('adm',TOKEN);shell()}catch(e){toast(e.message)}};$('#go').onclick=f;$('#tk').onkeydown=(e)=>{if(e.key==='Enter')f()}}
-const TABS=[['overview','概览'],['review','AI 出题审核'],['markets','市场管理'],['create','手动出题'],['promo','广告与专题'],['settings','数据源与设置']];
+const TABS=[['overview','概览'],['review','AI 出题审核'],['markets','市场管理'],['create','手动出题'],['comments','评论管理'],['promo','广告与专题'],['settings','数据源与设置']];
+let CATS=['加密货币','体育','电竞','科技','经济','娱乐','热点','国际','地缘政治','其他'];
 function shell(){ $('#root').innerHTML=`<div class="top"><b>知几 · 运营后台</b><nav>${TABS.map(([k,t])=>`<button data-tab="${k}">${t}</button>`).join('')}</nav><span class="sp"></span><a href="/" target="_blank" style="color:#cbd5e1">前台 ↗</a><button class="b" id="out">退出</button></div><main id="m"></main>`;
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{TAB=b.dataset.tab;render()});$('#out').onclick=()=>{sessionStorage.removeItem('adm');TOKEN='';login()};render()}
 async function render(){document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===TAB));const m=$('#m');m.innerHTML='<div class="card muted">加载中…</div>';
-  try{await ({overview,review,markets,create,settings,promo})[TAB](m)}catch(e){m.innerHTML=`<div class="card">加载失败：${esc(e.message)}</div>`}}
+  try{await ({overview,review,markets,create,settings,promo,comments})[TAB](m)}catch(e){m.innerHTML=`<div class="card">加载失败：${esc(e.message)}</div>`}}
 const srcTag=(o,on,err)=>!on?'<span class="tag n">未配置</span>':err?`<span class="tag r" title="${esc(err)}">异常</span>`:'<span class="tag g">正常</span>';
-async function overview(m){const o=await api('overview');const S=o.sources;
+async function overview(m){const o=await api('overview');const S=o.sources;if(o.settings&&o.settings.cats)CATS=o.settings.cats;
   m.innerHTML=`<div class="grid">${[['真实用户',o.users],['24小时新用户',o.users24],['进行中市场',o.open],['市场总数',o.markets],['24小时用户成交笔数',o.trades24],['24小时成交额（含机器人）',fmt(o.volume24)],['累计手续费（积分）',fmt(o.fees.total)],['已发放返佣',fmt(o.fees.refPaid)],['被邀请用户',o.fees.invited],['今日新闻题',(o.news.daily?o.news.daily.n:0)+' / '+o.news.quota],['待审核 AI 题目',o.news.drafted],['排队新闻',o.news.queued]].map(([a,b])=>`<div class="card stat"><span>${a}</span><b>${b}</b></div>`).join('')}</div>
   <div class="two"><div class="card"><h3>数据源</h3><table>
     <tr><td>加密货币行情</td><td>${srcTag(0,S.crypto.on,S.crypto.err)} ${esc(S.crypto.src)}</td><td class="small muted">${S.crypto.prices.map(p=>p.sym+' $'+(+p.price.toPrecision(6))).join(' · ')}</td></tr>
     <tr><td>足球（football-data.org）</td><td>${srcTag(0,S.football.on,S.football.err)}</td><td class="small muted">${S.football.last?'上次 '+dstr(S.football.last):esc(S.football.err)}</td></tr>
     <tr><td>电竞（PandaScore）</td><td>${srcTag(0,S.esports.on,S.esports.err)}</td><td class="small muted">${S.esports.last?'上次 '+dstr(S.esports.last):esc(S.esports.err)}</td></tr>
-    <tr><td>NBA/NFL/NHL（ESPN）</td><td>${srcTag(0,S.us&&S.us.on,S.us&&S.us.err)}</td><td class="small muted">${S.us&&S.us.last?'上次 '+dstr(S.us.last):''}</td></tr>
+    <tr><td>美国体育 / UFC / F1（ESPN）</td><td>${srcTag(0,S.us&&S.us.on,S.us&&S.us.err)}</td><td class="small muted">${S.us&&S.us.last?'上次 '+dstr(S.us.last):''}</td></tr>
     <tr><td>Telegram 自动发帖</td><td>${srcTag(0,o.tg.on,o.tg.err)}</td><td class="small muted">${o.tg.on?(o.tg.url?'今日已发 '+o.tg.sent+' 条':'请填写网站地址'):'未配置'}</td></tr>
     <tr><td>多语言自动翻译</td><td>${o.i18n?'<span class="tag g">运行中</span>':''}</td><td class="small muted">${o.i18n?Object.entries(o.i18n.langs).map(([l,v])=>l+' '+v.done+(v.queued?'（排队 '+v.queued+'）':'')).join(' · ')+' · 今日调用 '+o.i18n.callsToday:''}</td></tr>
-    <tr><td>AI 出题</td><td>${srcTag(0,S.ai.on,'')}</td><td class="small muted">${esc(S.ai.model)}</td></tr>
+    <tr><td>AI 出题</td><td>${srcTag(0,S.ai.on,'')}</td><td class="small muted">${esc(S.ai.model)}${o.settings.aiReview?' · 出题后自审逻辑':''}</td></tr>
+    <tr><td>空板块自动补题</td><td>${o.fill.on?'<span class="tag g">开启</span>':'<span class="tag n">关闭</span>'}</td><td class="small muted">今日已补 ${o.fill.today} / ${o.fill.cap} 道 · 每 30 分钟检查一次</td></tr>
     <tr><td>新闻抓取</td><td>${o.news.running?'<span class="tag y">运行中</span>':'<span class="tag g">空闲</span>'}</td><td class="small muted">上次 ${dstr(o.news.last)} · 下次 ${dstr(o.news.next)}</td></tr></table>
     <div class="row" style="margin-top:12px"><button class="b" id="f1">立即抓取新闻</button><button class="b" id="f2">立即同步体育/电竞</button></div></div>
-  <div class="card"><h3>各来源市场数</h3><table><tr><th>来源</th><th>进行中/待结算</th><th>已结算</th></tr>${Object.entries(o.byKind).map(([k,v])=>`<tr><td>${({crypto:'加密货币',football:'足球',esports:'电竞',us:'NBA/NFL/NHL',news:'AI 新闻',manual:'手动'})[k]||k}</td><td>${v.open}</td><td>${v.resolved}</td></tr>`).join('')}</table></div></div>
+  <div><div class="card"><h3>各板块进行中题数</h3><div class="bgrid">${o.boards.map(b=>`<div class="bk ${b.n<3?'low':''}"><span>${esc(b.name)}</span><b>${b.n}</b></div>`).join('')}</div><div class="small muted" style="margin-top:8px">少于 3 道的板块会标红，系统会自动补题。</div></div><div class="card"><h3>各来源市场数</h3><table><tr><th>来源</th><th>进行中/待结算</th><th>已结算</th></tr>${Object.entries(o.byKind).map(([k,v])=>`<tr><td>${({crypto:'加密货币',football:'足球',esports:'电竞',us:'NBA/NFL/NHL/MLB/UFC/F1',news:'AI 新闻 / 补题',manual:'手动'})[k]||k}</td><td>${v.open}</td><td>${v.resolved}</td></tr>`).join('')}</table></div></div></div>
   <div class="card"><h3>运行日志</h3><div class="log">${o.logs.map(esc).join('\n')}</div></div>`;
   $('#f1').onclick=async()=>{await api('fetch',{});toast('已开始抓取，稍后刷新查看')};$('#f2').onclick=async()=>{toast('同步中…');await api('sources',{});toast('同步完成');render()}}
 async function review(m){const L=await api('news');const D=L.filter(n=>n.status==='drafted');const rest=L.filter(n=>n.status!=='drafted');
   m.innerHTML=`<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">待审核（${D.length}）</h2><button class="b" id="fx">立即抓取</button></div><p class="small muted">AI 根据热门新闻生成题目，需要在这里审核后才会出现在前台。可以直接修改后上线。</p>
   ${D.map(n=>{const d=n.draft;return `<div class="draft" data-id="${n.id}"><div class="src">${esc(n.cat)} · 热度 ${n.score??'-'} · AI 评分 ${d.hot}/10 · 风险 ${esc(d.risk)} · <a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a>（${esc(n.src)}）</div>
     <label>题目</label><input data-k="title" value="${esc(d.title)}">
-    <div class="two"><div><label>分类</label><select data-k="cat">${['加密货币','体育','电竞','科技','经济','娱乐','热点','其他'].map(c=>`<option ${c===d.cat?'selected':''}>${c}</option>`).join('')}</select></div>
+    <div class="two"><div><label>分类</label><select data-k="cat">${CATS.map(c=>`<option ${c===d.cat?'selected':''}>${c}</option>`).join('')}</select></div>
     <div><label>截止时间</label><input data-k="closeAt" type="datetime-local" value="${toLocal(d.closeAt)}"></div></div>
     <label>${d.outcomes?'选项与初始概率':'初始“是”的概率'}</label><div class="small">${d.outcomes?d.outcomes.map((o,i)=>esc(o)+' '+Math.round(d.p[i]*100)+'%').join(' · '):`<input data-k="p" type="number" min="0.03" max="0.97" step="0.01" value="${d.p}" style="width:120px">`}</div>
     <label>介绍</label><input data-k="desc" value="${esc(d.desc)}">
@@ -81,21 +84,28 @@ async function review(m){const L=await api('news');const D=L.filter(n=>n.status=
   m.querySelectorAll('[data-ap]').forEach(b=>b.onclick=async()=>{const box=b.closest('.draft'),ed={};box.querySelectorAll('[data-k]').forEach(i=>{ed[i.dataset.k]=i.value});ed.closeAt=new Date(ed.closeAt).getTime();if(ed.p)ed.p=+ed.p;try{await api('news/'+b.dataset.ap+'/approve',ed);toast('已上线');render()}catch(e){toast(e.message)}});
   m.querySelectorAll('[data-rj]').forEach(b=>b.onclick=async()=>{await api('news/'+b.dataset.rj+'/reject',{});render()});
   m.querySelectorAll('[data-an]').forEach(b=>b.onclick=async()=>{b.disabled=true;b.textContent='分析中…';try{const r=await api('news/'+b.dataset.an+'/analyze',{});toast(r.status==='drafted'?'已生成题目，在上方审核':'未出题：'+(r.reject||''));render()}catch(e){toast(e.message)}})}
-let MST='open';
-async function markets(m){const L=await api('markets?status='+MST);
-  m.innerHTML=`<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">市场管理</h2><select id="st" style="width:auto">${[['open','进行中'],['pending','已截止待结算'],['resolved','已结算'],['all','全部']].map(([k,t])=>`<option value="${k}" ${k===MST?'selected':''}>${t}</option>`).join('')}</select></div>
-  <table style="margin-top:10px"><tr><th>市场</th><th>概率</th><th>截止</th><th>操作</th></tr>${L.map(x=>`<tr><td><a href="/m/${x.id}" target="_blank">${esc(x.title)}</a><div class="small muted">${esc(x.cat)} · ${({crypto:'加密自动',football:'足球自动',esports:'电竞自动',news:'AI 新闻',manual:'手动'})[x.auto]||'-'} · 成交 ${fmt(x.volume)} · ${x.holders} 人${x.featured?' · <span class="tag">推荐</span>':''}${x.hidden?' · <span class="tag r">已隐藏</span>':''}</div></td>
+let MST='open',MQ='',MC='';
+async function markets(m){const L0=await api('markets?status='+MST);const L=L0.filter(x=>(!MC||x.cat===MC)&&(!MQ||(x.title+x.outcomes.join(' ')).toLowerCase().includes(MQ.toLowerCase())));
+  m.innerHTML=`<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">市场管理 <span class="small muted">${L.length} 个</span></h2><div class="row"><input id="mq" placeholder="搜索题目" value="${esc(MQ)}" style="width:200px"><select id="mc" style="width:auto"><option value="">全部分类</option>${CATS.map(c=>`<option ${c===MC?'selected':''}>${c}</option>`).join('')}</select><select id="st" style="width:auto">${[['open','进行中'],['pending','已截止待结算'],['resolved','已结算'],['all','全部']].map(([k,t])=>`<option value="${k}" ${k===MST?'selected':''}>${t}</option>`).join('')}</select></div></div>
+  <table style="margin-top:10px"><tr><th>市场</th><th>概率</th><th>截止</th><th>操作</th></tr>${L.map(x=>`<tr><td><a href="/m/${x.id}" target="_blank">${esc(x.title)}</a><div class="small muted">${esc(x.cat)} · ${({crypto:'加密自动',football:'足球自动',esports:'电竞自动',us:'ESPN 自动',news:'AI 新闻',manual:'手动'})[x.auto]||'-'} · 成交 ${fmt(x.volume)} · ${x.holders} 人${x.featured?' · <span class="tag">推荐</span>':''}${x.hidden?' · <span class="tag r">已隐藏</span>':''}</div></td>
     <td class="small">${x.outcomes.map((o,i)=>esc(o)+' '+Math.round(x.p[i]*100)+'%').join('<br>')}</td><td class="small" style="white-space:nowrap">${dstr(x.closeAt)}<br>${x.status==='resolved'?'<span class="tag n">已结算 · '+(x.winner===-1?'取消':esc(x.outcomes[x.winner]))+'</span>':x.status==='closed'?'<span class="tag y">待结算</span>':'<span class="tag g">交易中</span>'}</td>
     <td>${x.status!=='resolved'?`<div class="row"><select data-w="${x.id}" style="width:auto"><option value="">结算为…</option>${x.outcomes.map((o,i)=>`<option value="${i}">${esc(o)}</option>`).join('')}<option value="-1">取消并退款</option></select>${x.status==='open'?`<button class="b" data-cl="${x.id}">停止交易</button>`:''}</div>`:''}
-      <div class="row" style="margin-top:4px"><button class="b" data-ft="${x.id}" data-on="${x.featured?0:1}">${x.featured?'取消推荐':'设为推荐'}</button><button class="b" data-hd="${x.id}" data-on="${x.hidden?0:1}">${x.hidden?'显示':'隐藏'}</button></div></td></tr>`).join('')}</table></div>`;
+      <div class="row" style="margin-top:4px"><button class="b" data-ft="${x.id}" data-on="${x.featured?0:1}">${x.featured?'取消推荐':'设为推荐'}</button><button class="b" data-hd="${x.id}" data-on="${x.hidden?0:1}">${x.hidden?'显示':'隐藏'}</button><button class="b" data-ed="${x.id}">修改</button></div><div class="edbox" id="ed-${x.id}" style="display:none"><label>题目</label><input data-k="title" value="${esc(x.title)}"><label>分类</label><select data-k="cat">${CATS.map(c=>`<option ${c===x.cat?'selected':''}>${c}</option>`).join('')}</select><label>结算规则</label><textarea data-k="rules">${esc(x.rules||'')}</textarea><label>结算来源</label><input data-k="source" value="${esc(x.source||'')}"><button class="b p" data-sv="${x.id}" style="margin-top:6px">保存修改</button></div></td></tr>`).join('')||'<tr><td colspan="4" class="muted">没有符合条件的市场</td></tr>'}</table></div>`;
+  $('#mq').onchange=(e)=>{MQ=e.target.value.trim();render()};$('#mc').onchange=(e)=>{MC=e.target.value;render()};
+  m.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>{const el=$('#ed-'+b.dataset.ed);el.style.display=el.style.display==='none'?'':'none'});
+  m.querySelectorAll('[data-sv]').forEach(b=>b.onclick=async()=>{const box=$('#ed-'+b.dataset.sv),ed={};box.querySelectorAll('[data-k]').forEach(i=>{ed[i.dataset.k]=i.value.trim()});try{await api('market/'+b.dataset.sv+'/edit',ed);toast('已保存，前台同步更新');render()}catch(e){toast(e.message)}});
   $('#st').onchange=(e)=>{MST=e.target.value;render()};
   m.querySelectorAll('[data-w]').forEach(s=>s.onchange=async()=>{if(s.value==='')return;const x=L.find(y=>y.id===s.dataset.w);const name=s.value==='-1'?'取消并退款':x.outcomes[+s.value];if(!confirm(`确认把「${x.title}」结算为「${name}」？结算后不能撤销。`)){s.value='';return}await api('market/'+x.id+'/resolve',{w:+s.value});toast('已结算');render()});
   m.querySelectorAll('[data-cl]').forEach(b=>b.onclick=async()=>{await api('market/'+b.dataset.cl+'/close',{});render()});
   m.querySelectorAll('[data-ft]').forEach(b=>b.onclick=async()=>{await api('market/'+b.dataset.ft+'/feature',{on:b.dataset.on==='1'});render()});
   m.querySelectorAll('[data-hd]').forEach(b=>b.onclick=async()=>{await api('market/'+b.dataset.hd+'/hide',{on:b.dataset.on==='1'});render()})}
+async function comments(m){const L=await api('comments');
+  m.innerHTML=`<div class="card"><h2 style="margin-top:0">评论管理 <span class="small muted">最近 ${L.length} 条</span></h2><p class="small muted">删除后前台立即消失。市场页和新闻文章页的评论都在这里。</p>
+  <table><tr><th>时间</th><th>用户</th><th>内容</th><th>所在页面</th><th></th></tr>${L.map(c=>`<tr><td class="small muted" style="white-space:nowrap">${dstr(c.t)}</td><td>${esc(c.name)}</td><td>${esc(c.text)}</td><td class="small"><a href="${c.kind==='n'?'/n/'+c.pid:'/m/'+c.pid}" target="_blank">${esc(c.ptitle.slice(0,40))}</a><div class="muted">${c.kind==='n'?'新闻':'市场'}</div></td><td><button class="b no" data-dc="${esc(JSON.stringify({kind:c.kind,pid:c.pid,id:c.id}))}">删除</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">还没有评论</td></tr>'}</table></div>`;
+  m.querySelectorAll('[data-dc]').forEach(b=>b.onclick=async()=>{if(!confirm('删除这条评论？'))return;await api('comments/del',JSON.parse(b.dataset.dc));toast('已删除');render()})}
 async function create(m){m.innerHTML=`<div class="card" style="max-width:720px"><h2>手动出题</h2>
   <label>题目（二元题以“吗？”结尾）</label><input id="c-title"><label>介绍</label><input id="c-desc">
-  <div class="two"><div><label>分类</label><select id="c-cat">${['加密货币','体育','电竞','科技','经济','娱乐','热点','其他'].map(c=>`<option>${c}</option>`).join('')}</select></div><div><label>截止时间</label><input id="c-close" type="datetime-local" value="${toLocal(Date.now()+864e5)}"></div></div>
+  <div class="two"><div><label>分类</label><select id="c-cat">${CATS.map(c=>`<option>${c}</option>`).join('')}</select></div><div><label>截止时间</label><input id="c-close" type="datetime-local" value="${toLocal(Date.now()+864e5)}"></div></div>
   <label>多选项（每行一个；留空则为“是/否”题）</label><textarea id="c-outs" placeholder="例如：&#10;T1&#10;GEN&#10;其他队伍"></textarea>
   <label>“是”的初始概率（二元题）</label><input id="c-p" type="number" value="0.5" min="0.03" max="0.97" step="0.01" style="width:120px">
   <label>结算规则</label><textarea id="c-rules"></textarea><label>结算来源</label><input id="c-src">
@@ -108,10 +118,19 @@ async function settings(m){const o=await api('overview'),s=o.settings;
   <label>PandaScore Key（免费：英雄联盟、CS2、Dota 2、无畏契约等）</label><input id="s-es" placeholder="${s.esportsKey?'已配置（留空不修改）':'粘贴 Key'}">
   <div class="two"><div><label>足球最多同时开盘</label><input id="s-fm" type="number" value="${s.footballMax}"></div><div><label>电竞最多同时开盘</label><input id="s-em" type="number" value="${s.esportsMax}"></div></div>
   <label>电竞赛事级别</label><select id="s-et"><option value="top" ${s.esportsTier==='top'?'selected':''}>只要顶级赛事（S/A 级）</option><option value="all" ${s.esportsTier==='all'?'selected':''}>包括 B、C 级赛事（淡季时比赛更多）</option></select>
-  <label class="row" style="color:var(--text)"><input id="s-cr" type="checkbox" style="width:auto" ${s.crypto?'checked':''}> 自动开设加密货币市场（每小时 / 每天 / 每周）</label></div>
+  <label class="row" style="color:var(--text)"><input id="s-cr" type="checkbox" style="width:auto" ${s.crypto?'checked':''}> 自动开设加密货币市场（每小时 / 每天 / 每周）</label>
+  <label class="row" style="color:var(--text)"><input id="s-us" type="checkbox" style="width:auto" ${s.usSports?'checked':''}> 自动开设 NBA / NFL / NHL / MLB 比赛（ESPN，免 Key）</label>
+  <label class="row" style="color:var(--text)"><input id="s-ufc" type="checkbox" style="width:auto" ${s.ufc?'checked':''}> 自动开设 UFC 主赛对决</label>
+  <label class="row" style="color:var(--text)"><input id="s-f1" type="checkbox" style="width:auto" ${s.f1?'checked':''}> 自动开设 F1 分站冠军</label></div>
   <div class="card"><h3>新闻出题</h3><label>每天最多出几道新闻题（按热度精选，均匀分布在一天里）</label><input id="s-dq" type="number" value="${s.dailyQuota??5}"><label>抓取间隔（分钟，重启后生效）</label><input id="s-fi" type="number" value="${s.fetchIntervalMin}">
   <label>每轮最多让 AI 尝试几条（AI 判定不适合会换下一条）</label><input id="s-ma" type="number" value="${s.maxAnalyzePerCycle}">
   <label class="row" style="color:var(--text)"><input id="s-aa" type="checkbox" style="width:auto" ${s.autoApproveLow?'checked':''}> AI 题目自动上线（高风险题已被自动拒绝，不经人工审核）</label>
+  <h3 style="margin-top:18px">自动内容</h3>
+  <label class="row" style="color:var(--text)"><input id="s-rv" type="checkbox" style="width:auto" ${s.aiReview?'checked':''}> AI 出题后再自审一遍逻辑（有问题自动修正或不上线）</label>
+  <label class="row" style="color:var(--text)"><input id="s-af" type="checkbox" style="width:auto" ${s.autoFill?'checked':''}> 空板块自动补题（进行中少于 3 道时）</label>
+  <div class="two"><div><label>每天最多补几道</label><input id="s-fp" type="number" value="${s.fillPerDay}"></div><div><label>每天最多写几篇深度文章</label><input id="s-ap" type="number" value="${s.articlesPerDay}"></div></div>
+  <label class="row" style="color:var(--text)"><input id="s-ar" type="checkbox" style="width:auto" ${s.articles?'checked':''}> AI 撰写原创新闻稿</label>
+  <label class="row" style="color:var(--text)"><input id="s-tr" type="checkbox" style="width:auto" ${s.translate?'checked':''}> 外文新闻自动翻译成中文</label>
   <h3 style="margin-top:18px">自动发到 Telegram 频道</h3>
   <label>机器人 Token（在 Telegram 找 @BotFather 创建机器人获得）</label><input id="s-tgt" placeholder="${s.tgToken?'已配置（留空不修改）':'粘贴 Token'}">
   <div class="two"><div><label>频道（如 @zhiji_news，需先把机器人设为频道管理员）</label><input id="s-tgc" value="${esc(s.tgChat||'')}"></div><div><label>每天最多发几条</label><input id="s-tgm" type="number" value="${s.tgMax||20}"></div></div>
@@ -123,7 +142,7 @@ async function settings(m){const o=await api('overview'),s=o.settings;
   <label>网站地址（绑定域名后填写，例如 https://example.com，用于 SEO）</label><input id="s-su" value="${esc(s.siteUrl)}" placeholder="留空则使用访问地址"></div></div>
   <button class="b p" id="s-go">保存设置</button>`;
   $('#tg-test').onclick=async()=>{try{await api('tgtest',{});toast('已发送，去频道看看')}catch(e){toast(e.message)}};
-  $('#s-go').onclick=async()=>{const b={tgChat:$('#s-tgc').value.trim(),tgMax:+$('#s-tgm').value,feeRate:+$('#s-fee').value,refRate:+$('#s-ref').value,refBonus:+$('#s-rb').value,dailyQuota:+$('#s-dq').value,footballMax:+$('#s-fm').value,esportsMax:+$('#s-em').value,esportsTier:$('#s-et').value,crypto:$('#s-cr').checked,fetchIntervalMin:+$('#s-fi').value,maxAnalyzePerCycle:+$('#s-ma').value,autoApproveLow:$('#s-aa').checked,siteName:$('#s-sn').value.trim()||'知几',siteUrl:$('#s-su').value.trim()};
+  $('#s-go').onclick=async()=>{const b={tgChat:$('#s-tgc').value.trim(),tgMax:+$('#s-tgm').value,feeRate:+$('#s-fee').value,refRate:+$('#s-ref').value,refBonus:+$('#s-rb').value,dailyQuota:+$('#s-dq').value,footballMax:+$('#s-fm').value,esportsMax:+$('#s-em').value,esportsTier:$('#s-et').value,crypto:$('#s-cr').checked,fetchIntervalMin:+$('#s-fi').value,maxAnalyzePerCycle:+$('#s-ma').value,autoApproveLow:$('#s-aa').checked,aiReview:$('#s-rv').checked,autoFill:$('#s-af').checked,fillPerDay:+$('#s-fp').value,articlesPerDay:+$('#s-ap').value,articles:$('#s-ar').checked,translate:$('#s-tr').checked,usSports:$('#s-us').checked,ufc:$('#s-ufc').checked,f1:$('#s-f1').checked,siteName:$('#s-sn').value.trim()||'知几',siteUrl:$('#s-su').value.trim()};
     if($('#s-tgt').value.trim())b.tgToken=$('#s-tgt').value.trim();if($('#s-fb').value.trim())b.footballKey=$('#s-fb').value.trim();if($('#s-es').value.trim())b.esportsKey=$('#s-es').value.trim();
     try{await api('settings',b);toast('已保存');if(b.footballKey||b.esportsKey){toast('已保存，正在同步赛程…');await api('sources',{})}render()}catch(e){toast(e.message)}}}
 let PR=null;

@@ -527,3 +527,18 @@ a.card,.mcard{color:inherit}
 .sportbar{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding:2px 0 14px}.sportbar::-webkit-scrollbar{display:none}
 .sp{flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:74px;padding:10px 8px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-size:13px;font-weight:600;color:var(--text);position:relative}
 .sp span{font-size:24px;line-height:1}.sp small{position:absolute;top:6px;right:8px;font-size:10px;color:var(--muted)}.sp.on{border-color:var(--accent);background:var(--accent-bg);color:var(--accent)}
+/* ---- 2026-12 视觉统一 ---- */
+.feed-grid{align-items:stretch}
+.c2-t{min-height:64px}.c2-t .tt{font-size:14.5px;line-height:1.5;letter-spacing:.1px}
+.c2-ic span{font-size:13px;line-height:1}
+.yn2 button{transition:filter .15s,transform .1s}.yn2 button:hover{filter:brightness(.96)}.yn2 button:active{transform:scale(.98)}
+.book .br{border-radius:6px;margin:1px 0}.book .br>i{left:0;right:auto;opacity:.9}
+.book .bh,.book .br{grid-template-columns:.7fr 1.3fr 1fr}
+.adtag{right:auto;left:8px;top:auto;bottom:8px}
+@media (max-width:600px){
+  .c2{padding:12px 14px;gap:10px}.c2-t{min-height:0}.c2-t .tt{font-size:15px}
+  .gauge{width:50px;height:50px}.gauge::before{inset:5px}.gauge b{font-size:13px}
+  .yn2 button{padding:8px}.c2-foot{padding-top:8px}
+  .feed-grid{gap:10px}
+  .welcome2{padding:12px 14px}.welcome2 span{display:block;margin-top:4px}
+}
