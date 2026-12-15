@@ -62,6 +62,34 @@ class Crypto {
     const h = p.hist; if (!h.length || now() - h[h.length - 1][0] > 5 * 60e3) h.push([now(), price]);
     while (h.length && now() - h[0][0] > DAY) h.shift();
   }
+  // 每 2 秒拉一次最新成交价（轻量接口），保存最近 3 小时的逐笔走势，用于实时图
+  async fast() {
+    try {
+      const j = await getJSON('https://api.binance.com/api/v3/ticker/price?symbols=' + encodeURIComponent(JSON.stringify(COINS.map((c) => c.sym + 'USDT'))));
+      for (const x of j) this.live(x.symbol.replace('USDT', ''), +x.price);
+    } catch (e) {
+      if (!this._okxT || now() - this._okxT > 6000) { this._okxT = now(); for (const c of COINS) { try { const j = await getJSON('https://www.okx.com/api/v5/market/ticker?instId=' + c.sym + '-USDT'); const d = j.data && j.data[0]; if (d) this.live(c.sym, +d.last); } catch (x) { /* 忽略 */ } } }
+    }
+  }
+  live(sym, price) {
+    if (!(price > 0)) return; const P = this.prices[sym]; if (!P) return;
+    P.price = price; P.t = now();
+    const tk = (P.ticks = P.ticks || []); tk.push([now(), price]);
+    while (tk.length && now() - tk[0][0] > 3 * HOUR) tk.shift();
+  }
+  // K 线：币安（备用 OKX），按周期缓存 20 秒
+  async klines(sym, tf) {
+    if (!this.coin(sym)) throw new Error('unknown coin');
+    const P = this.prices[sym] || {};
+    if (tf === 'live') return (P.ticks || []).filter((x) => now() - x[0] < 15 * 60e3).map((x) => [x[0], x[1], x[1], x[1], x[1]]);
+    const conf = { '1h': ['1m', 60, '1m'], '1d': ['5m', 288, '5m'], '1w': ['1h', 168, '1H'], '1M': ['4h', 180, '4H'] }[tf]; if (!conf) throw new Error('bad tf');
+    this._kc = this._kc || {}; const key = sym + tf, c = this._kc[key];
+    if (c && now() - c.t < 20e3) return c.d;
+    let d;
+    try { d = (await getJSON(`https://api.binance.com/api/v3/klines?symbol=${sym}USDT&interval=${conf[0]}&limit=${conf[1]}`)).map((k) => [+k[0], +k[1], +k[2], +k[3], +k[4]]); }
+    catch (e) { d = ((await getJSON(`https://www.okx.com/api/v5/market/candles?instId=${sym}-USDT&bar=${conf[2]}&limit=${Math.min(300, conf[1])}`)).data || []).map((k) => [+k[0], +k[1], +k[2], +k[3], +k[4]]).reverse(); }
+    this._kc[key] = { t: now(), d }; return d;
+  }
   coin(sym) { return COINS.find((c) => c.sym === sym); }
 
   // 每分钟：补齐自动市场、更新公允价、结算到期市场

@@ -445,6 +445,115 @@ function renderHero() {
 
 /* ---------- 市场详情 ---------- */
 let CUR = null, curLoadT = 0;
+/* ---------- 实时价格图（加密货币题目） ---------- */
+const PC = { el: null, m: null, tf: 'live', type: 'line', data: [], view: null, raf: 0, hover: null, anim: null, timer: 0 };
+function pcCountdown(t) { const s = Math.max(0, Math.floor((t - now()) / 1000)); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), mi = Math.floor(s % 3600 / 60), se = s % 60, z = (x) => String(x).padStart(2, '0'); return (d ? d + '天 ' : '') + z(h) + ':' + z(mi) + ':' + z(se); }
+function pcHTML(m) {
+  const meta = m.meta || {}, sym = meta.sym || m.sym;
+  return `<div class="pc" id="pc">
+    <div class="pc-top">
+      <div class="pc-coin"><img src="${COINIMG(sym)}" alt="" onerror="this.remove()"><div><div class="pc-sym">${esc(sym)} / USDT <span class="pc-live"><i></i>实时</span></div><div class="pc-price num" id="pc-price">—</div></div></div>
+      <div class="pc-kpis">${meta.strike ? `<div class="kpi"><span>目标价</span><b class="num">$${fmtPrice(meta.strike)}</b></div><div class="kpi" id="pc-gap"><span>距离目标</span><b class="num">—</b></div>` : ''}<div class="kpi"><span>本区间涨跌</span><b class="num" id="pc-chg">—</b></div><div class="kpi"><span>距截止</span><b class="num" id="pc-cd">${pcCountdown(m.closeAt)}</b></div></div>
+    </div>
+    <div class="pc-bar"><div class="seg sm">${[['live', '实时'], ['1h', '1小时'], ['1d', '1天'], ['1w', '1周']].map(([k, t]) => `<button data-pctf="${k}" class="${PC.tf === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="seg sm">${[['line', '〰 走势'], ['candle', '▮ K线']].map(([k, t]) => `<button data-pctype="${k}" class="${PC.type === k ? 'on' : ''}">${t}</button>`).join('')}</div></div>
+    <div class="pc-wrap"><canvas id="pc-cv"></canvas><div class="pc-dot" id="pc-dot"></div><div class="pc-tip" id="pc-tip"></div></div>
+  </div>`;
+}
+async function pcLoad() {
+  const m = PC.m; if (!m) return;
+  const sym = (m.meta && m.meta.sym) || m.sym;
+  try { PC.data = await api(`/api/klines?sym=${sym}&tf=${PC.tf}`); } catch (e) { PC.data = []; }
+  if (PC.tf === 'live' && PC.data.length < 3 && m.live && m.live.price) PC.data = [[now() - 4000, m.live.price, m.live.price, m.live.price, m.live.price], [now(), m.live.price, m.live.price, m.live.price, m.live.price]];
+  PC.view = null; pcDraw();
+}
+function pcPush(price, t) {
+  if (!PC.m || !document.getElementById('pc-cv')) return;
+  const d = PC.data, last = d[d.length - 1];
+  if (PC.tf === 'live') { if (!last || t > last[0]) d.push([t, price, price, price, price]); while (d.length && now() - d[0][0] > 15 * 60e3) d.shift(); }
+  else if (last) { last[4] = price; last[2] = Math.max(last[2], price); last[3] = Math.min(last[3], price); }
+  // 价格平滑过渡
+  const from = PC.anim ? PC.anim.cur : (last ? last[4] : price);
+  PC.anim = { from, to: price, start: performance.now(), cur: from };
+  if (!PC.raf) PC.raf = requestAnimationFrame(pcTick);
+}
+function pcTick(ts) {
+  PC.raf = 0;
+  if (PC.anim) { const k = Math.min(1, (ts - PC.anim.start) / 600), e = 1 - Math.pow(1 - k, 3); PC.anim.cur = PC.anim.from + (PC.anim.to - PC.anim.from) * e; if (k < 1) PC.raf = requestAnimationFrame(pcTick); }
+  pcDraw();
+}
+function pcDraw() {
+  const cv = document.getElementById('pc-cv'); if (!cv || !PC.m) return;
+  const m = PC.m, meta = m.meta || {}, dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth, H = cv.clientHeight; if (!W) return;
+  if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const d = PC.data.slice(); if (!d.length) { g.fillStyle = '#94a3b8'; g.font = '13px system-ui'; g.fillText('行情加载中…', W / 2 - 40, H / 2); return; }
+  const live = PC.anim ? PC.anim.cur : d[d.length - 1][4];
+  if (PC.tf === 'live') d[d.length - 1] = [d[d.length - 1][0], live, live, live, live];
+  const css = getComputedStyle(document.body), cText = css.getPropertyValue('--text').trim() || '#0f172a', cMuted = css.getPropertyValue('--muted').trim() || '#64748b', cLine = css.getPropertyValue('--line').trim() || '#e5e7eb';
+  const padL = 8, padR = 100, padT = 16, padB = 26, cw = W - padL - padR, ch = H - padT - padB;
+  let lo = Math.min(...d.map((x) => x[3])), hi = Math.max(...d.map((x) => x[2]));
+  const refs = []; if (meta.strike) refs.push(meta.strike); if (meta.edges) for (const e of meta.edges) refs.push(e);
+  for (const r of refs) if (Math.abs(r / ((lo + hi) / 2) - 1) < 0.08) { lo = Math.min(lo, r); hi = Math.max(hi, r); }
+  const span = (hi - lo) || hi * 0.001; lo -= span * 0.12; hi += span * 0.12;
+  const t0 = d[0][0], t1 = Math.max(d[d.length - 1][0], t0 + 1);
+  const X = (t) => padL + cw * (t - t0) / (t1 - t0), Y = (v) => padT + ch * (1 - (v - lo) / (hi - lo));
+  // 网格与价格刻度
+  g.font = '11px ui-sans-serif,system-ui'; g.textBaseline = 'middle';
+  for (let i = 0; i <= 4; i++) { const v = lo + (hi - lo) * i / 4, y = Y(v); g.strokeStyle = cLine; g.globalAlpha = 0.7; g.setLineDash([2, 4]); g.beginPath(); g.moveTo(padL, y); g.lineTo(padL + cw, y); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; g.fillStyle = cMuted; g.fillText('$' + fmtPrice(v), padL + cw + 8, y); }
+  // 时间刻度
+  g.textBaseline = 'alphabetic'; g.textAlign = 'center';
+  const tf = (t) => { const x = new Date(t); return PC.tf === '1w' ? `${x.getMonth() + 1}/${x.getDate()}` : PC.tf === 'live' ? x.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : x.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }); };
+  for (let i = 0; i <= 4; i++) { const t = t0 + (t1 - t0) * i / 4; g.fillStyle = cMuted; g.fillText(tf(t), Math.min(padL + cw - 30, Math.max(padL + 30, X(t))), H - 7); }
+  g.textAlign = 'left';
+  // 区间题：各价格区间的分隔线
+  if (meta.edges) for (const e of meta.edges) { if (e < lo || e > hi) continue; g.strokeStyle = '#a78bfa'; g.globalAlpha = 0.55; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(padL, Y(e)); g.lineTo(padL + cw, Y(e)); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; }
+  const above = meta.strike ? live >= meta.strike : d[d.length - 1][4] >= d[0][1];
+  const col = above ? '#16a34a' : '#dc2626';
+  if (PC.type === 'candle' && PC.tf !== 'live') {
+    const bw = Math.max(1.5, Math.min(10, cw / d.length * 0.65));
+    for (const k of d) { const x = X(k[0]), up = k[4] >= k[1]; g.strokeStyle = g.fillStyle = up ? '#16a34a' : '#dc2626'; g.beginPath(); g.moveTo(x, Y(k[2])); g.lineTo(x, Y(k[3])); g.stroke(); const y1 = Y(Math.max(k[1], k[4])), y2 = Y(Math.min(k[1], k[4])); g.fillRect(x - bw / 2, y1, bw, Math.max(1, y2 - y1)); }
+  } else {
+    // 平滑曲线 + 渐变填充（高于目标绿色，低于目标红色）
+    const pts = d.map((k) => [X(k[0]), Y(k[4])]);
+    const path = () => { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], mx = (x0 + x1) / 2; g.bezierCurveTo(mx, y0, mx, y1, x1, y1); } };
+    const grad = g.createLinearGradient(0, padT, 0, padT + ch); grad.addColorStop(0, above ? 'rgba(22,163,74,.22)' : 'rgba(220,38,38,.20)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+    path(); g.lineTo(pts[pts.length - 1][0], padT + ch); g.lineTo(pts[0][0], padT + ch); g.closePath(); g.fillStyle = grad; g.fill();
+    path(); g.strokeStyle = col; g.lineWidth = 2.2; g.lineJoin = 'round'; g.stroke(); g.lineWidth = 1;
+  }
+  // 目标价线
+  const pill = (y, text, bg, fg) => { g.font = '600 11px ui-sans-serif,system-ui'; const w = g.measureText(text).width + 14; const x = padL + cw + 4; g.fillStyle = bg; g.beginPath(); g.roundRect ? g.roundRect(x, y - 10, w, 20, 10) : g.rect(x, y - 10, w, 20); g.fill(); g.fillStyle = fg; g.textBaseline = 'middle'; g.fillText(text, x + 7, y); };
+  if (meta.strike && meta.strike >= lo && meta.strike <= hi) { const y = Y(meta.strike); g.strokeStyle = cText; g.globalAlpha = 0.55; g.setLineDash([6, 5]); g.beginPath(); g.moveTo(padL, y); g.lineTo(padL + cw, y); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; pill(y, T('目标') + ' $' + fmtPrice(meta.strike), cText, '#fff'); }
+  // 最新价标签 + 跳动的点
+  const ly = Y(live), lx = X(d[d.length - 1][0]);
+  g.strokeStyle = col; g.globalAlpha = 0.35; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(lx, ly); g.lineTo(padL + cw, ly); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+  if (!(meta.strike && Math.abs(Y(meta.strike) - ly) < 20)) pill(ly, '$' + fmtPrice(live), col, '#fff'); else pill(ly + (ly > Y(meta.strike) ? 20 : -20), '$' + fmtPrice(live), col, '#fff');
+  const dot = document.getElementById('pc-dot'); if (dot) { dot.style.left = lx + 'px'; dot.style.top = ly + 'px'; dot.style.setProperty('--c', col); }
+  // 鼠标十字线
+  if (PC.hover != null) {
+    const hx = PC.hover; let k = d[0]; for (const x of d) if (Math.abs(X(x[0]) - hx) < Math.abs(X(k[0]) - hx)) k = x;
+    const x = X(k[0]), y = Y(k[4]);
+    g.strokeStyle = cMuted; g.globalAlpha = 0.6; g.beginPath(); g.moveTo(x, padT); g.lineTo(x, padT + ch); g.moveTo(padL, y); g.lineTo(padL + cw, y); g.stroke(); g.globalAlpha = 1;
+    g.fillStyle = col; g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill();
+    const tip = document.getElementById('pc-tip'); if (tip) { tip.style.display = 'block'; tip.style.left = Math.min(W - 170, Math.max(4, x + 12)) + 'px'; tip.style.top = Math.max(4, y - 60) + 'px'; tip.innerHTML = `<b>$${fmtPrice(k[4])}</b>${PC.type === 'candle' && PC.tf !== 'live' ? `<span>${T('开')} ${fmtPrice(k[1])} · ${T('高')} ${fmtPrice(k[2])} · ${T('低')} ${fmtPrice(k[3])}</span>` : ''}<span>${new Date(k[0]).toLocaleString(LOCALE, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: PC.tf === 'live' ? '2-digit' : undefined })}</span>`; }
+  } else { const tip = document.getElementById('pc-tip'); if (tip) tip.style.display = 'none'; }
+  // 顶部数字
+  const pe = document.getElementById('pc-price'); if (pe) { pe.textContent = '$' + fmtPrice(live); pe.style.color = col; }
+  const ce = document.getElementById('pc-chg'); if (ce) { const c = (live / d[0][1] - 1) * 100; ce.textContent = (c >= 0 ? '+' : '') + c.toFixed(2) + '%'; ce.className = 'num ' + (c >= 0 ? 'up' : 'down'); }
+  const ge = document.querySelector('#pc-gap b'); if (ge && meta.strike) { const gp = (live / meta.strike - 1) * 100; ge.textContent = (gp >= 0 ? '+' : '') + gp.toFixed(2) + '%'; ge.className = 'num ' + (gp >= 0 ? 'up' : 'down'); }
+}
+function pcMount(m) {
+  PC.m = m; const host = document.getElementById('mv-pc'); if (!host) return;
+  host.innerHTML = pcHTML(m);
+  const cv = document.getElementById('pc-cv');
+  const mv = (e) => { const r = cv.getBoundingClientRect(); const cx = (e.touches ? e.touches[0].clientX : e.clientX) - r.left; PC.hover = cx; pcDraw(); };
+  cv.addEventListener('mousemove', mv); cv.addEventListener('touchmove', mv, { passive: true });
+  cv.addEventListener('mouseleave', () => { PC.hover = null; pcDraw(); }); cv.addEventListener('touchend', () => { PC.hover = null; pcDraw(); });
+  clearInterval(PC.timer); PC.timer = setInterval(() => { const c = document.getElementById('pc-cd'); if (!c) { clearInterval(PC.timer); return; } c.textContent = pcCountdown(PC.m.closeAt); }, 1000);
+  pcLoad();
+}
+window.addEventListener('resize', () => { if (document.getElementById('pc-cv')) pcDraw(); });
 async function viewMarket(app) {
   if (!(INIT.market && INIT.market.id === R.id && !CUR)) app.innerHTML = '<div class="card pad"><div class="skel" style="height:28px;width:60%"></div><div class="skel" style="height:240px;margin-top:16px"></div></div>';
   const m = await api('/api/market/' + R.id);
@@ -456,7 +565,7 @@ async function viewMarket(app) {
       <div class="row" style="justify-content:space-between"><div class="chips">${statusChip(m)}${liveBadge(m)}</div><button class="act sm" data-act="share">🔗 分享</button></div>
       <div class="mc-head" style="margin-top:10px">${thumb(m, 56)}<h1 style="margin:0">${esc(m.title)}</h1></div>
       ${m.desc ? `<p class="muted" style="margin:10px 0 0">${esc(m.desc)}</p>` : ''}
-      ${m.logos ? matchBanner(m) : ''}<div id="mv-live"></div><div id="mv-head"></div><div class="dstats" id="mv-dstats"></div>
+      ${m.logos ? matchBanner(m) : ''}${m.auto === 'crypto' ? '<div id="mv-pc"></div>' : ''}<div id="mv-live"></div><div id="mv-head"></div><div class="dstats" id="mv-dstats"></div>
       <div class="ranges" style="margin-top:12px">${[['1h', '1小时'], ['1d', '1天'], ['1w', '1周'], ['all', '全部']].map(([k, t]) => `<button data-range="${k}" class="${UI.range === k ? 'on' : ''}">${t}</button>`).join('')}</div>
       <div class="chart" id="mv-chart"></div>
     </div>
@@ -494,10 +603,11 @@ function liveMarket() {
       <span class="pc num">${pct(p[i])}</span>${open ? `<button data-side="${i}" class="${UI.sel === i ? 'on' : ''}">${cents(p[i])}</button>` : ''}</div>`).join('')}</div>`;
   }
   const L = m.live, meta = m.meta || {};
-  $('#mv-live').innerHTML = m.auto === 'crypto' && L ? `<div class="livebox"><div><span class="small muted">${esc(meta.sym || '')} 现价</span><div class="big">$${fmtPrice(L.price)}</div></div>${meta.strike ? `<div><span class="small muted">目标价</span><div class="big">$${fmtPrice(meta.strike)}</div></div><div><span class="small muted">差距</span><div class="big ${L.price >= meta.strike ? 'up' : 'down'}">${L.price >= meta.strike ? '+' : ''}${((L.price / meta.strike - 1) * 100).toFixed(2)}%</div></div>` : ''}<div><span class="small muted">24小时</span><div class="big ${L.chg >= 0 ? 'up' : 'down'}">${L.chg >= 0 ? '+' : ''}${L.chg}%</div></div></div>`
+  if (m.auto === 'crypto' && document.getElementById('mv-pc') && !document.getElementById('pc')) pcMount(m); else if (m.auto === 'crypto') PC.m = m;
+  $('#mv-live').innerHTML = m.auto === 'crypto' ? '' : false && L ? `<div class="livebox"><div><span class="small muted">${esc(meta.sym || '')} 现价</span><div class="big">$${fmtPrice(L.price)}</div></div>${meta.strike ? `<div><span class="small muted">目标价</span><div class="big">$${fmtPrice(meta.strike)}</div></div><div><span class="small muted">差距</span><div class="big ${L.price >= meta.strike ? 'up' : 'down'}">${L.price >= meta.strike ? '+' : ''}${((L.price / meta.strike - 1) * 100).toFixed(2)}%</div></div>` : ''}<div><span class="small muted">24小时</span><div class="big ${L.chg >= 0 ? 'up' : 'down'}">${L.chg >= 0 ? '+' : ''}${L.chg}%</div></div></div>`
     : L && L.score ? `<div class="livebox"><div><span class="small muted">${esc(L.status)}</span><div class="big">${esc(L.score)}</div></div></div>` : '';
   $('#mv-dstats').innerHTML = `<div><span>24小时成交</span><b class="num">${fmt(m.vol24)}</b></div><div><span>总成交</span><b class="num">${fmt(m.volume)}</b></div><div><span>持有人</span><b class="num">${m.holders}</b></div><div><span>${m.status === 'open' ? '距离截止' : '状态'}</span><b>${m.status === 'open' ? left(m.closeAt).replace('剩 ', '') : m.status === 'resolved' ? '已结算' : '等待结算'}</b></div>`;
-  $('#mv-chart').innerHTML = chartSVG(m.hist, m.outcomes, m.type, Math.max(300, Math.min(900, $('#mv-chart').clientWidth || 640)), $('#mv-chart').clientWidth < 500 ? 200 : 240, UI.range);
+  $('#mv-chart').innerHTML = (m.auto === 'crypto' ? `<div class="pc-sub">${m.type === 'binary' ? '“是”的概率走势' : '各选项概率走势'}</div>` : '') + chartSVG(m.hist, m.outcomes, m.type, Math.max(300, Math.min(900, $('#mv-chart').clientWidth || 640)), m.auto === 'crypto' ? 150 : $('#mv-chart').clientWidth < 500 ? 200 : 240, UI.range);
   $('#mv-bookname').textContent = m.outcomes[UI.sel];
   $('#mv-book').innerHTML = bookHTML(m, UI.sel);
   $('#mv-holders').innerHTML = (m.type === 'binary' ? [0, 1] : m.outcomes.map((_, k) => k).sort((a, b) => p[b] - p[a]).slice(0, 2)).map((k) => `<div><h4 style="color:${m.type === 'binary' ? (k ? 'var(--no)' : 'var(--yes)') : COLORS[k % 8]}">${esc(m.outcomes[k])}</h4>${(m.holdersTop[k] || []).map((h) => `<div class="hr"><span>${esc(h.name)}</span><span class="num">${fmt(h.sh)} 份</span></div>`).join('') || '<div class="muted small">暂无</div>'}</div>`).join('');
@@ -694,6 +804,8 @@ document.addEventListener('click', async (e) => {
   if (a && !e.ctrlKey && !e.metaKey && !e.shiftKey && a.origin === location.origin) { e.preventDefault(); go(a.pathname + a.search); return; }
   if (!t) return;
   const d = t.dataset;
+  if (d.pctf) { PC.tf = d.pctf; $$('[data-pctf]').forEach((b) => b.classList.toggle('on', b.dataset.pctf === PC.tf)); pcLoad(); return; }
+  if (d.pctype) { PC.type = d.pctype; $$('[data-pctype]').forEach((b) => b.classList.toggle('on', b.dataset.pctype === PC.type)); pcDraw(); return; }
   if (d.sub != null) { UI.sub = +d.sub; $$('[data-sub]').forEach((b) => b.classList.toggle('on', b.dataset.sub === d.sub)); loadGrid(); return; }
   if (d.range) { UI.range = d.range; $$('[data-range]').forEach((b) => b.classList.toggle('on', b.dataset.range === UI.range)); liveMarket(); return; }
   if (d.side != null) { UI.sel = +d.side; $('#mv-trade').innerHTML = tradeHTML(); liveMarket(); return; }
@@ -737,6 +849,7 @@ function connect() {
       $$(`[data-bar="${u.id}"]`).forEach((el) => (el.style.width = u.p[0] * 100 + '%'));
       if (CUR && u.id === CUR.id && R.name === 'market' && now() - curLoadT > 4000) { curLoadT = now(); api('/api/market/' + CUR.id).then((m) => { if (CUR && m.id === CUR.id) { const trade = $('#mv-trade'); const st = CUR.status; CUR = m; if (st !== m.status) trade.innerHTML = tradeHTML(); liveMarket(); } }).catch(() => {}); }
     }
+    if (d.prices && PC.m && document.getElementById('pc-cv')) { const sym = (PC.m.meta && PC.m.meta.sym) || PC.m.sym; const x = d.prices.find((y) => y.sym === sym); if (x) pcPush(x.price, x.t || now()); }
     if (d.prices && $('#prices')) { for (const x of d.prices) { const el = $(`[data-sym="${x.sym}"]`); if (el) { const b = el.querySelector('b'), old = b.textContent, nw = '$' + fmtPrice(x.price); if (old !== nw) { b.textContent = nw; el.classList.remove('flash-up', 'flash-down'); void el.offsetWidth; el.classList.add(parseFloat(nw.replace(/[$,]/g, '')) >= parseFloat(old.replace(/[$,]/g, '')) ? 'flash-up' : 'flash-down'); } const c = el.querySelector('span:last-child'); c.textContent = (x.chg >= 0 ? '+' : '') + x.chg + '%'; c.className = x.chg >= 0 ? 'up' : 'down'; } } }
     if (d.trades && d.trades.length) {
       const af = $('#actfeed'); if (af) af.insertAdjacentHTML('afterbegin', d.trades.map(actRow).join(''));

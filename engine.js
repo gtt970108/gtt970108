@@ -253,18 +253,26 @@ class Engine {
     const bot = bots[Math.floor(Math.random() * bots.length)];
     if (bot.balance < 200) bot.balance += 2000; // 机器人只用于制造流动性，余额自动补充
     if (!m.truth || m.truth.length !== m.outcomes.length) m.truth = probs(m);
-    if (!(m.auto && m.auto.fair)) { // 没有外部公允价时，真实概率缓慢随机漂移
-      m.truth = m.truth.map((x) => clamp(x + (Math.random() - 0.5) * 0.02, 0.03, 0.97));
+    if (!m.truth0 || m.truth0.length !== m.outcomes.length) m.truth0 = m.truth.slice();
+    if (!(m.auto && m.auto.fair)) { // 没有外部公允价时：真实概率小幅随机漂移，并缓慢回归初始判断，避免越漂越离谱
+      m.truth = m.truth.map((x, i) => clamp(x + (m.truth0[i] - x) * 0.02 + (Math.random() - 0.5) * 0.006, 0.03, 0.97));
       const s = m.truth.reduce((a, c) => a + c, 0); m.truth = m.truth.map((x) => x / s);
     }
     const p = probs(m);
     const pm = this.posOf(bot.id, m.id);
-    const held = pm ? Object.keys(pm).filter((i) => pm[i].sh > 0.5) : [];
     try {
-      if (held.length && Math.random() < 0.2) { const i = +held[Math.floor(Math.random() * held.length)]; this.sell(bot, m, i, pm[i].sh * (0.3 + Math.random() * 0.7), t); return; }
-      let best = 0, bv = -9;
-      for (let i = 0; i < p.length; i++) { const v = m.truth[i] - p[i] + (Math.random() - 0.5) * 0.1; if (v > bv) { bv = v; best = i; } }
-      this.buy(bot, m, best, Math.round(5 + Math.random() * Math.random() * 120), t);
+      // 找出价格偏离公允价最多的选项：偏高的卖、偏低的买，每次只推动一小部分差距，让走势平稳
+      let hi = -1, hv = 0, lo = 0, lv = -9;
+      for (let i = 0; i < p.length; i++) { const g = m.truth[i] - p[i]; if (g > lv) { lv = g; lo = i; } if (-g > hv && pm && pm[i] && pm[i].sh > 1) { hv = -g; hi = i; } }
+      if (hi >= 0 && hv > 0.015 && Math.random() < 0.4) {
+        const sh = Math.min(pm[hi].sh * (0.1 + Math.random() * 0.3), m.b * hv * 0.6);
+        if (sh > 0.5) { this.sell(bot, m, hi, sh, t); return; }
+      }
+      const gap = Math.max(0, lv);
+      // 偏差很小时只做零星小单（提供成交量），偏差大时按差距的 20%~50% 推动
+      const amt = gap < 0.008 ? 1 + Math.random() * Math.min(8, m.b * 0.02) : Math.min(m.b * 0.25, m.b * gap * (0.2 + Math.random() * 0.3) + Math.random() * 4);
+      const pick = gap < 0.008 ? Math.floor(Math.random() * p.length) : lo;
+      this.buy(bot, m, pick, Math.max(1, Math.round(amt * 10) / 10), t);
     } catch (e) { /* 忽略 */ }
   }
 }

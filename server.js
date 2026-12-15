@@ -367,6 +367,7 @@ setTimeout(prewarm, 8000); setInterval(prewarm, 10 * 60e3).unref();
 /* ---------------- 定时任务 ---------------- */
 function every(ms, fn) { const run = () => Promise.resolve().then(fn).catch((e) => log('[任务出错] ' + e.message)); setTimeout(run, 3000); return setInterval(run, ms); }
 every(20e3, async () => { await crypto$.fetch(); crypto$.tick(cfg); });
+setInterval(() => { if (cfg.crypto !== false) crypto$.fast().catch(() => {}); }, 2000).unref();
 every(15 * 60e3, () => football.run(cfg));
 every(15 * 60e3, () => esports.run(cfg));
 every(10 * 60e3, () => usSports.run(cfg));
@@ -452,7 +453,7 @@ function newsOne(id, uid) {
   return { id: n.id, t: n.t, cat: n.cat, title: n.btitle || n.zt || n.title, orig: n.zt ? n.title : '', lead: n.lead || '', body: n.body || null, refs: n.refs || null, likes: (n.likes || []).length, liked: !!(uid && (n.likes || []).includes(uid)), comments: (n.comments || []).slice(0, 100).map((c) => ({ id: c.id, name: c.name, text: c.text, t: c.t, likes: (c.likes || []).length, liked: !!(uid && (c.likes || []).includes(uid)) })), desc: (n.zd || n.desc || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), origDesc: n.zd ? n.desc : '', link: n.link, src: n.src, img: n.img || '',
     market: m && !m.hidden ? E.summary(m, true) : null, more: newsList({ cat: n.cat, limit: 9 }).filter((x) => x.id !== n.id).slice(0, 8) };
 }
-const pricesOut = () => COINS.map((c) => { const p = crypto$.prices[c.sym]; return p ? { sym: c.sym, name: c.name, price: p.price, chg: p.chg } : null; }).filter(Boolean);
+const pricesOut = () => COINS.map((c) => { const p = crypto$.prices[c.sym]; return p ? { sym: c.sym, name: c.name, price: p.price, chg: p.chg, t: p.t } : null; }).filter(Boolean);
 function meOut(u) {
   const P = E.db.pos[u.id] || {}, positions = [];
   for (const mid in P) { const m = E.get(mid); if (!m) continue; const p = probs(m); for (const i in P[mid]) positions.push({ mid, title: m.title, slug: m.slug, outcome: m.outcomes[i], i: +i, sh: P[mid][i].sh, cost: P[mid][i].cost, price: p[i], status: m.status, closeAt: m.closeAt }); }
@@ -623,6 +624,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/leaders') return send(res, 200, leaders());
       if (p === '/api/activity') return send(res, 200, E.db.trades.slice(0, 100).map((t) => E.pubTrade(t)));
       if (p === '/api/prices') return send(res, 200, pricesOut());
+      if (p === '/api/klines') { try { return send(res, 200, await crypto$.klines(String(url.searchParams.get('sym') || '').toUpperCase(), url.searchParams.get('tf') || '1h')); } catch (e) { return send(res, 400, { error: e.message }); } }
       if (p === '/api/me') { const u = userOf(req); if (!u) return send(res, 401, { error: '未登录' }); return send(res, 200, meOut(u)); }
       if (p === '/api/stream') {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
