@@ -269,7 +269,7 @@ const hasPic = (m) => !!(m.sym || m.img || m.emblem || (m.logos && m.logos[0]));
 function cardHead(m) {
   const sp = SPI[m.sp], ic = m.sym ? `<img src="${COINIMG(m.sym)}" alt="" onerror="this.remove()">` : m.emblem ? `<img src="${esc(m.emblem)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : `<span>${sp ? sp[0] : CATI[m.cat] || KIND_ICON[m.auto] || '📌'}</span>`;
   const st = m.status === 'resolved' ? `<span class="st done">已结算</span>` : m.live && /进行中/.test(m.live.status || '') ? `<span class="st live">● 直播</span>` : m.status !== 'open' || m.closeAt <= now() ? `<span class="st">等待结算</span>` : ['football', 'us', 'esports'].includes(m.auto) ? `<span class="st">${dstr(m.closeAt).slice(5)}</span>` : `<span class="st">${left(m.closeAt)}</span>`;
-  return `<div class="c2-head"><span class="c2-ic">${ic}</span><span class="c2-lg">${esc(m.lg || (sp ? sp[1] : m.cat))}${m.sub ? ` · <span class="muted">${esc(m.sub)}</span>` : ''}</span>${st}</div>`;
+  return `<div class="c2-head"><span class="c2-ic">${ic}</span><span class="c2-lg">${esc(sp && (!m.lg || m.lg === m.cat) ? sp[1] : m.lg || m.cat)}${m.sub ? ` · <span class="muted">${esc(m.sub)}</span>` : ''}</span>${st}</div>`;
 }
 function card(m) {
   const p = m.p, open = m.status === 'open' && m.closeAt > now();
