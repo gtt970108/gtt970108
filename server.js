@@ -266,7 +266,7 @@ async function writeArticles() {
 async function askLLM(n) {
   const body = Object.assign({}, cfg.llm.extraBody || {}, {
     model: cfg.llm.model, temperature: 0.4, response_format: { type: 'json_object' },
-    messages: [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: `当前时间：${new Date().toISOString()}\n分类：${n.cat}\n新闻标题：${n.title}\n新闻来源：${n.src || '未知'}\n发布时间：${new Date(n.t).toISOString()}\n同类报道数量：${n.score ? Math.floor(n.score / 3) : 0}` }]
+    messages: [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: `当前时间：${new Date().toISOString()}\n分类：${n.cat}${n.hint ? '\n指定板块：' + n.hint + '（请围绕这个板块出题，category 和 sport 按此填写）' : ''}\n新闻标题：${n.title}\n新闻来源：${n.src || '未知'}\n发布时间：${new Date(n.t).toISOString()}\n同类报道数量：${n.score ? Math.floor(n.score / 3) : 0}` }]
   });
   const r = await fetch(cfg.llm.baseUrl.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cfg.llm.apiKey }, body: JSON.stringify(body), signal: AbortSignal.timeout(45000) });
   if (!r.ok) throw new Error('AI 接口返回 ' + r.status + ' ' + (await r.text()).slice(0, 160));
@@ -282,7 +282,8 @@ function validateDraft(a, n) {
   const closeAt = Date.parse(a.close_at);
   if (!(closeAt > Date.now() + 3600e3 && closeAt < Date.now() + 120 * 864e5)) return { reject: '截止时间不在 1 小时到 120 天之内' };
   const risk = ['低', '中', '高'].includes(a.risk) ? a.risk : '中'; if (risk === '高') return { reject: 'AI 评估风险高' };
-  const cat = CATS.includes(a.category) ? a.category : n.cat;
+  const cat = n.forceCat || (CATS.includes(a.category) ? a.category : n.cat);
+  if (n.forceSport) a.sport = n.forceSport;
   const clamp = (x) => Math.min(0.97, Math.max(0.03, Number(x) || 0));
   const base = { title, desc: String(a.desc || '').slice(0, 200), cat, sport: cat === '体育' ? String(a.sport || '').slice(0, 6) : '', closeAt, rules, source, risk, hot: Math.max(1, Math.min(10, +a.hot || 5)) };
   if (a.type === 'multi') {
@@ -386,6 +387,51 @@ function prewarm() {
   for (const n of newsList({ limit: 80 })) { I18.addAll(n.title); I18.addAll(n.desc); }
 }
 setTimeout(prewarm, 8000); setInterval(prewarm, 10 * 60e3).unref();
+
+/* ---------------- 空板块自动补题 ---------------- */
+// 某个板块进行中的题少于 3 道时，按板块关键词抓最新新闻，让 AI 出一道相关的题（休赛期也能出转会、赛季冠军等长期题）
+const ENQ = (q) => 'https://news.google.com/rss/search?q=' + encodeURIComponent(q) + '&hl=en-US&gl=US&ceid=US:en';
+const FILL = [
+  { key: 'football', cat: '体育', sport: '足球', urls: [GN('英超 OR 欧冠 OR 西甲 OR 德甲 OR 意甲'), ENQ('Premier League OR Champions League OR transfer')] },
+  { key: 'basketball', cat: '体育', sport: '篮球', urls: [ENQ('NBA')] },
+  { key: 'nfl', cat: '体育', sport: '橄榄球', urls: [ENQ('NFL playoffs OR Super Bowl')] },
+  { key: 'hockey', cat: '体育', sport: '冰球', urls: [ENQ('NHL')] },
+  { key: 'baseball', cat: '体育', sport: '棒球', urls: [ENQ('MLB free agency OR MLB trade OR World Series')] },
+  { key: 'ufc', cat: '体育', sport: '格斗', urls: [ENQ('UFC OR boxing title fight')] },
+  { key: 'f1', cat: '体育', sport: '赛车', urls: [ENQ('Formula 1 OR F1 2027')] },
+  { key: 'tennis', cat: '体育', sport: '网球', urls: [ENQ('Australian Open OR ATP OR WTA')] },
+  { key: 'golf', cat: '体育', sport: '高尔夫', urls: [ENQ('PGA Tour OR LIV Golf OR Masters golf')] },
+  { key: 'cricket', cat: '体育', sport: '板球', urls: [ENQ('cricket Test series OR IPL OR Ashes')] },
+  { key: 'geo', cat: '地缘政治', urls: [GN('外交 OR 峰会 OR 制裁 OR 关税 OR 停火协议'), ENQ('diplomacy OR sanctions OR tariffs OR summit OR ceasefire talks')] },
+  { key: 'tech', cat: '科技', urls: [GT('TECHNOLOGY')] }, { key: 'econ', cat: '经济', urls: [GT('BUSINESS')] }, { key: 'ent', cat: '娱乐', urls: [GT('ENTERTAINMENT')] }
+];
+let fillRunning = false;
+async function fillBoards() {
+  if (fillRunning || !cfg.llm.apiKey || cfg.autoFill === false) return; fillRunning = true;
+  try {
+    const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+    if (!N.fill || N.fill.date !== today) N.fill = { date: today, n: 0 };
+    const cap = cfg.fillPerDay != null ? +cfg.fillPerDay : 15;
+    const open = Object.values(E.db.markets).filter((m) => !m.hidden && m.status === 'open');
+    const count = (b) => open.filter((m) => b.sport ? sportOf(m) === b.key : m.cat === b.cat).length;
+    const need = FILL.map((b) => ({ b, c: count(b) })).filter((x) => x.c < 3).sort((a, b) => a.c - b.c);
+    for (const { b } of need) {
+      if (N.fill.n >= cap) break;
+      let items = [];
+      for (const u of b.urls) { try { const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15000) }); if (r.ok) items = items.concat(parseRss(await r.text()).slice(0, 20)); } catch (e) { /* 忽略 */ } }
+      items = items.filter((it) => Date.now() - it.t < 3 * 864e5 && !hitBlacklist(it.title) && !N.news.some((n) => n.link === it.link && n.tried)).slice(0, 6);
+      for (const it of items) {
+        let n = N.news.find((x) => x.link === it.link);
+        if (!n) { n = { id: crypto.randomBytes(5).toString('hex'), t: it.t, cat: b.cat, title: it.title, link: it.link, src: it.src || b.key, img: it.img || '', desc: it.desc || '', status: 'queued' }; N.news.unshift(n); seen.add(hash(it.link)); }
+        if (n.status === 'live' || n.tried) continue;
+        n.tried = 1; n.hint = b.sport ? '体育 · ' + b.sport : b.cat; n.forceCat = b.cat; n.forceSport = b.sport || '';
+        await analyze(n); newsDirty = true;
+        if (n.status === 'live') { N.fill.n++; log(`[补题] ${b.sport || b.cat} → ${n.draft.title}`); break; }
+      }
+    }
+  } finally { fillRunning = false; }
+}
+setTimeout(fillBoards, 60e3); setInterval(fillBoards, 30 * 60e3).unref();
 
 /* ---------------- 自动发到 Telegram 频道 ---------------- */
 const TG = { err: '', sent: 0, day: '', last: 0 };
@@ -825,9 +871,10 @@ const server = http.createServer(async (req, res) => {
         }
         if (parts[0] === 'tgtest') { await tgSend(`👋 测试消息：${esc(cfg.siteName)}预测市场已连接到这个频道。\n${pubUrl() || '（请先在设置里填写网站地址）'}`); return send(res, 200, { ok: true }); }
         if (parts[0] === 'fetch') { newsCycle(); return send(res, 200, { ok: true }); }
+        if (parts[0] === 'fill') { fillBoards(); return send(res, 200, { ok: true }); }
         if (parts[0] === 'sources') { await Promise.all([football.run(cfg), esports.run(cfg), usSports.run(cfg)]); await crypto$.fetch(); crypto$.tick(cfg); return send(res, 200, { ok: true }); }
         if (parts[0] === 'settings') {
-          const allow = ['tgToken', 'tgChat', 'tgMax', 'ufc', 'f1', 'feeRate', 'refRate', 'refBonus', 'i18n', 'i18nDailyCalls', 'articles', 'articlesPerDay', 'usSports', 'translate', 'dailyQuota', 'autoApproveLow', 'fetchIntervalMin', 'maxAnalyzePerCycle', 'crypto', 'footballMax', 'esportsMax', 'esportsTier', 'siteUrl', 'siteName', 'footballKey', 'esportsKey'];
+          const allow = ['autoFill', 'fillPerDay', 'tgToken', 'tgChat', 'tgMax', 'ufc', 'f1', 'feeRate', 'refRate', 'refBonus', 'i18n', 'i18nDailyCalls', 'articles', 'articlesPerDay', 'usSports', 'translate', 'dailyQuota', 'autoApproveLow', 'fetchIntervalMin', 'maxAnalyzePerCycle', 'crypto', 'footballMax', 'esportsMax', 'esportsTier', 'siteUrl', 'siteName', 'footballKey', 'esportsKey'];
           const patch = {}; for (const k of allow) if (k in body && body[k] !== '已配置') patch[k] = body[k];
           if ('fetchIntervalMin' in patch) patch.fetchIntervalMin = Math.max(2, Math.min(120, +patch.fetchIntervalMin || 10));
           if ('dailyQuota' in patch) patch.dailyQuota = Math.max(0, Math.min(100, +patch.dailyQuota || 0));

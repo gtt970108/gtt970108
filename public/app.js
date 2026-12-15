@@ -359,21 +359,29 @@ function chartSVG(hist, outcomes, type, W, H, range) {
   let pts = hist.filter((x) => x[0] >= tStart); const before = hist.filter((x) => x[0] < tStart).pop();
   if (before) pts = [[tStart, ...before.slice(1)], ...pts]; if (!pts.length) pts = [hist[hist.length - 1]];
   pts = [...pts, [tEnd, ...pts[pts.length - 1].slice(1)]];
+  { // 分桶 + 指数平滑，去掉噪音
+    const N = 70, step = Math.max(1, (tEnd - tStart) / N), out = []; let bk = null;
+    for (const x of pts) { const k = Math.floor((x[0] - tStart) / step); if (!bk || bk.k !== k) { if (bk) out.push([bk.t, ...bk.s.map((v) => v / bk.n)]); bk = { k, t: x[0], s: x.slice(1).map(Number), n: 1 }; } else { bk.s = bk.s.map((v, i) => v + Number(x[i + 1])); bk.n++; bk.t = x[0]; } }
+    if (bk) out.push([bk.t, ...bk.s.map((v) => v / bk.n)]);
+    const last = out[out.length - 1].slice(); for (let i = 1; i < out.length; i++) for (let j = 1; j < out[i].length; j++) out[i][j] = out[i - 1][j] + 0.3 * (out[i][j] - out[i - 1][j]);
+    out[out.length - 1] = last; pts = out.length > 1 ? out : pts;
+  }
   const X = (t) => pl + (W - pl - pr) * ((t - tStart) / Math.max(1, tEnd - tStart)), Y = (v) => pt + (H - pt - pb) * (1 - v);
-  const idx = type === 'binary' ? [0] : outcomes.map((_, i) => i);
+  const two = outcomes.length === 2;
+  const idx = type === 'binary' || two ? [0] : outcomes.map((v, i) => i).slice(0, 4);
+  const mono = (P) => { const n = P.length; if (n < 3) return P.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(''); const dx = [], m = [], t = []; for (let i = 0; i < n - 1; i++) { dx[i] = P[i + 1][0] - P[i][0] || 1e-6; m[i] = (P[i + 1][1] - P[i][1]) / dx[i]; } t[0] = m[0]; t[n - 1] = m[n - 2]; for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : 3 * (dx[i - 1] + dx[i]) / ((2 * dx[i] + dx[i - 1]) / m[i - 1] + (dx[i] + 2 * dx[i - 1]) / m[i]); let d = `M${P[0][0].toFixed(1)} ${P[0][1].toFixed(1)}`; for (let i = 0; i < n - 1; i++) { const h = dx[i] / 3; d += `C${(P[i][0] + h).toFixed(1)} ${(P[i][1] + t[i] * h).toFixed(1)} ${(P[i + 1][0] - h).toFixed(1)} ${(P[i + 1][1] - t[i + 1] * h).toFixed(1)} ${P[i + 1][0].toFixed(1)} ${P[i + 1][1].toFixed(1)}`; } return d; };
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="概率走势图">`;
   for (const g of [0, 0.25, 0.5, 0.75, 1]) s += `<line x1="${pl}" x2="${W - pr}" y1="${Y(g)}" y2="${Y(g)}" stroke="var(--line)" ${g % 1 ? 'stroke-dasharray="3 4"' : ''}/><text x="${W - pr + 8}" y="${Y(g) + 4}" font-size="11" fill="var(--muted)">${g * 100}%</text>`;
   for (const i of idx) {
-    const c = type === 'binary' ? 'var(--accent)' : COLORS[i % 8];
-    let d = `M${X(pts[0][0]).toFixed(1)} ${Y(pts[0][i + 1]).toFixed(1)}`;
-    for (let k = 1; k < pts.length; k++) d += `H${X(pts[k][0]).toFixed(1)}V${Y(pts[k][i + 1]).toFixed(1)}`;
-    if (type === 'binary') s += `<path d="${d}V${Y(0)}H${X(pts[0][0])}Z" fill="var(--accent)" opacity=".07"/>`;
-    s += `<path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round"/>`;
+    const c = type === 'binary' || two ? 'var(--accent)' : COLORS[i % 8];
+    const d = mono(pts.map((x) => [X(x[0]), Y(x[i + 1])]));
+    if (idx.length === 1) s += `<path d="${d}V${Y(0)}H${X(pts[0][0])}Z" fill="${c}" opacity=".1"/>`;
+    s += `<path d="${d}" fill="none" stroke="${c}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
     const lp = pts[pts.length - 1]; s += `<circle cx="${X(lp[0])}" cy="${Y(lp[i + 1])}" r="3.5" fill="${c}"/>`;
   }
   const z = (t) => { const d = new Date(t); return tEnd - tStart <= 2 * DAY ? `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` : `${d.getMonth() + 1}月${d.getDate()}日`; };
   s += `<text x="${pl}" y="${H - 6}" font-size="11" fill="var(--muted)">${z(tStart)}</text><text x="${W - pr}" y="${H - 6}" font-size="11" fill="var(--muted)" text-anchor="end">${z(tEnd)}</text></svg>`;
-  if (type !== 'binary') s += `<div class="legend">${outcomes.map((o, i) => `<span><span class="dot" style="background:${COLORS[i % 8]}"></span>${esc(o)}</span>`).join('')}</div>`;
+  if (type !== 'binary' && !two) s += `<div class="legend">${idx.map((i) => `<span><span class="dot" style="background:${COLORS[i % 8]}"></span>${esc(outcomes[i])}</span>`).join('')}</div>`;
   return s;
 }
 
@@ -527,7 +535,7 @@ function pcDraw() {
   } else {
     // 平滑曲线 + 渐变填充（高于目标绿色，低于目标红色）
     const pts = d.map((k) => [X(k[0]), Y(k[4])]);
-    const path = () => { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], mx = (x0 + x1) / 2; g.bezierCurveTo(mx, y0, mx, y1, x1, y1); } };
+    const path = () => { g.beginPath(); monoPath(g, pts); };
     const grad = g.createLinearGradient(0, padT, 0, padT + ch); grad.addColorStop(0, above ? 'rgba(22,163,74,.22)' : 'rgba(220,38,38,.20)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
     path(); g.lineTo(pts[pts.length - 1][0], padT + ch); g.lineTo(pts[0][0], padT + ch); g.closePath(); g.fillStyle = grad; g.fill();
     path(); g.strokeStyle = col; g.lineWidth = 2.2; g.lineJoin = 'round'; g.stroke(); g.lineWidth = 1;
@@ -565,6 +573,16 @@ function pcMount(m) {
   pcLoad();
 }
 window.addEventListener('resize', () => { if (document.getElementById('pc-cv')) pcDraw(); });
+/* ---------- 单调三次曲线（平滑但不会冲过数据点） ---------- */
+function monoPath(g, pts, move = true) {
+  const n = pts.length; if (!n) return;
+  if (move) g.moveTo(pts[0][0], pts[0][1]); if (n < 3) { for (let i = 1; i < n; i++) g.lineTo(pts[i][0], pts[i][1]); return; }
+  const dx = [], dy = [], m = [], t = [];
+  for (let i = 0; i < n - 1; i++) { dx[i] = pts[i + 1][0] - pts[i][0] || 1e-6; dy[i] = pts[i + 1][1] - pts[i][1]; m[i] = dy[i] / dx[i]; }
+  t[0] = m[0]; t[n - 1] = m[n - 2];
+  for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : 3 * (dx[i - 1] + dx[i]) / ((2 * dx[i] + dx[i - 1]) / m[i - 1] + (dx[i] + 2 * dx[i - 1]) / m[i]);
+  for (let i = 0; i < n - 1; i++) { const h = dx[i] / 3; g.bezierCurveTo(pts[i][0] + h, pts[i][1] + t[i] * h, pts[i + 1][0] - h, pts[i + 1][1] - t[i + 1] * h, pts[i + 1][0], pts[i + 1][1]); }
+}
 /* ---------- 概率走势图（canvas，平滑曲线 + 悬停查看） ---------- */
 const QC = { hover: null, m: null };
 function qcSeries(m) {
@@ -578,6 +596,9 @@ function qcSeries(m) {
   let b = null;
   for (const x of h) { const k = Math.floor((x[0] - h[0][0]) / step); if (!b || b.k !== k) { if (b) out.push([b.t, ...b.s.map((v) => v / b.n)]); b = { k, t: x[0], s: x.slice(1).map(Number), n: 1 }; } else { b.s = b.s.map((v, i) => v + Number(x[i + 1])); b.n++; b.t = x[0]; } }
   if (b) out.push([b.t, ...b.s.map((v) => v / b.n)]);
+  // 指数平滑去掉早期机器人留下的噪音（最后一点保持真实当前值）
+  const a = 0.3;
+  for (let i = 1; i < out.length; i++) for (let j = 1; j < out[i].length; j++) out[i][j] = out[i - 1][j] + a * (out[i][j] - out[i - 1][j]);
   out[out.length - 1] = [tEnd, ...m.p];
   return out;
 }
@@ -591,19 +612,20 @@ function qcDraw() {
   const padL = 6, padR = 64, padT = 14, padB = 24, cw = W - padL - padR, ch = H - padT - padB;
   const t0 = d[0][0], t1 = d[d.length - 1][0], X = (t) => padL + cw * (t - t0) / Math.max(1, t1 - t0), Y = (v) => padT + ch * (1 - v);
   g.font = '11px ui-sans-serif,system-ui'; g.textBaseline = 'middle';
-  for (const v of [0, 0.25, 0.5, 0.75, 1]) { g.strokeStyle = cLine; g.setLineDash(v % 1 ? [2, 4] : []); g.beginPath(); g.moveTo(padL, Y(v)); g.lineTo(padL + cw, Y(v)); g.stroke(); g.setLineDash([]); g.fillStyle = cMuted; g.fillText(v * 100 + '%', padL + cw + 34, Y(v)); }
+  for (const v of [0, 0.25, 0.5, 0.75, 1]) { g.strokeStyle = cLine; g.globalAlpha = v === 0.5 ? 0.9 : 0.5; g.setLineDash(v % 1 ? [2, 4] : []); g.beginPath(); g.moveTo(padL, Y(v)); g.lineTo(padL + cw, Y(v)); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; g.fillStyle = cMuted; g.fillText(v * 100 + '%', padL + cw + 34, Y(v)); }
   g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   const tl = (t) => { const x = new Date(t); return t1 - t0 > 2 * DAY ? `${x.getMonth() + 1}/${x.getDate()}` : x.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }); };
   for (let i = 0; i <= 4; i++) { const t = t0 + (t1 - t0) * i / 4; g.fillStyle = cMuted; g.fillText(tl(t), Math.min(padL + cw - 24, Math.max(padL + 24, X(t))), H - 6); }
   g.textAlign = 'left';
-  const binary = m.type === 'binary';
-  const idx = binary ? [0] : m.p.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 5).map((x) => x[1]);
-  const color = (i) => binary ? '#2f6bff' : COLORS[i % 8];
+  const binary = m.type === 'binary', two = m.outcomes.length === 2;
+  // 两个选项时两条线互为镜像，只画一条更清爽；多选项最多画 3 条
+  const idx = binary || two ? [0] : m.p.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 3).map((x) => x[1]);
+  const color = (i) => binary || two ? '#2f6bff' : COLORS[i % 8];
   const labels = [];
   for (const i of idx) {
     const pts = d.map((x) => [X(x[0]), Y(x[i + 1])]);
-    const path = () => { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let k = 1; k < pts.length; k++) { const [x0, y0] = pts[k - 1], [x1, y1] = pts[k], mx = (x0 + x1) / 2; g.bezierCurveTo(mx, y0, mx, y1, x1, y1); } };
-    if (binary || idx.length === 1) { const gr = g.createLinearGradient(0, padT, 0, padT + ch); gr.addColorStop(0, 'rgba(47,107,255,.22)'); gr.addColorStop(1, 'rgba(47,107,255,0)'); path(); g.lineTo(pts[pts.length - 1][0], padT + ch); g.lineTo(pts[0][0], padT + ch); g.closePath(); g.fillStyle = gr; g.fill(); }
+    const path = () => { g.beginPath(); monoPath(g, pts); };
+    if (idx.length === 1) { const gr = g.createLinearGradient(0, padT, 0, padT + ch); gr.addColorStop(0, 'rgba(47,107,255,.22)'); gr.addColorStop(1, 'rgba(47,107,255,0)'); path(); g.lineTo(pts[pts.length - 1][0], padT + ch); g.lineTo(pts[0][0], padT + ch); g.closePath(); g.fillStyle = gr; g.fill(); }
     path(); g.strokeStyle = color(i); g.lineWidth = 2.2; g.lineJoin = 'round'; g.stroke(); g.lineWidth = 1;
     const lp = pts[pts.length - 1]; g.fillStyle = color(i); g.beginPath(); g.arc(lp[0], lp[1], 3.5, 0, 7); g.fill();
     labels.push([lp[1], i]);
@@ -619,13 +641,13 @@ function qcDraw() {
     const x = X(k[0]); g.strokeStyle = cMuted; g.globalAlpha = 0.5; g.beginPath(); g.moveTo(x, padT); g.lineTo(x, padT + ch); g.stroke(); g.globalAlpha = 1;
     for (const i of idx) { g.fillStyle = color(i); g.beginPath(); g.arc(x, Y(k[i + 1]), 4, 0, 7); g.fill(); }
     tip.style.display = 'block'; tip.style.left = Math.min(W - 190, Math.max(4, x + 12)) + 'px'; tip.style.top = '8px';
-    tip.innerHTML = `<span>${new Date(k[0]).toLocaleString(LOCALE, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>` + idx.map((i) => `<div class="qr"><i style="background:${color(i)}"></i>${esc(binary ? T('是') : m.outcomes[i])}<b>${Math.round(k[i + 1] * 100)}%</b></div>`).join('');
+    tip.innerHTML = `<span>${new Date(k[0]).toLocaleString(LOCALE, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>` + (two ? [0, 1] : idx).map((i) => `<div class="qr"><i style="background:${two && i ? '#cbd5e1' : color(i)}"></i>${esc(binary ? T('是') : m.outcomes[i])}<b>${Math.round(k[i + 1] * 100)}%</b></div>`).join('');
   } else if (tip) tip.style.display = 'none';
 }
 function qcMount(m) {
   QC.m = m; const host = document.getElementById('mv-chart'); if (!host) return;
   if (!document.getElementById('qc-cv')) {
-    host.innerHTML = `${m.type !== 'binary' ? `<div class="legend">${m.p.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 5).map(([, i]) => `<span><span class="dot" style="background:${COLORS[i % 8]}"></span>${esc(m.outcomes[i])}</span>`).join('')}</div>` : ''}<div class="qc-wrap"><canvas id="qc-cv"></canvas><div class="pc-tip qc-tip" id="qc-tip"></div></div>`;
+    host.innerHTML = `${m.type === 'binary' ? '' : m.outcomes.length === 2 ? `<div class="legend"><span><span class="dot" style="background:#2f6bff"></span>${esc(m.outcomes[0])} ${T('的概率')}</span></div>` : m.type !== 'binary' ? `<div class="legend">${m.p.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 3).map(([, i]) => `<span><span class="dot" style="background:${COLORS[i % 8]}"></span>${esc(m.outcomes[i])}</span>`).join('')}</div>` : ''}<div class="qc-wrap"><canvas id="qc-cv"></canvas><div class="pc-tip qc-tip" id="qc-tip"></div></div>`;
     const cv = document.getElementById('qc-cv');
     const mv = (e) => { const r = cv.getBoundingClientRect(); QC.hover = (e.touches ? e.touches[0].clientX : e.clientX) - r.left; qcDraw(); };
     cv.addEventListener('mousemove', mv); cv.addEventListener('touchmove', mv, { passive: true });

@@ -184,7 +184,7 @@ class Football {
     const key = settings.footballKey; if (!key) { this.err = '未配置 Key'; return; }
     const d = (t) => new Date(t).toISOString().slice(0, 10);
     try {
-      const j = await getJSON(`https://api.football-data.org/v4/matches?dateFrom=${d(now() - 2 * DAY)}&dateTo=${d(now() + 2 * DAY)}`, { 'X-Auth-Token': key });
+      const j = await getJSON(`https://api.football-data.org/v4/matches?dateFrom=${d(now() - 2 * DAY)}&dateTo=${d(now() + 5 * DAY)}`, { 'X-Auth-Token': key });
       this.err = ''; this.last = now();
       let made = 0;
       const openCount = Object.values(this.e.db.markets).filter((m) => m.auto && m.auto.kind === 'football' && m.status === 'open').length;
@@ -195,7 +195,7 @@ class Football {
         const ko = Date.parse(x.utcDate);
         if (!m) {
           if (!['SCHEDULED', 'TIMED'].includes(x.status)) continue;
-          if (ko - now() < 30 * 60e3 || ko - now() > 48 * HOUR) continue;
+          if (ko - now() < 30 * 60e3 || ko - now() > 5 * DAY) continue;
           if (openCount + made >= (settings.footballMax || 30)) continue;
           const comp = COMP[x.competition.code] || x.competition.name;
           this.e.createMarket({
@@ -249,7 +249,7 @@ class UsSports {
         const id = 'ufc' + c.id, m = this.e.get(id), st = (c.status && c.status.type) || {}, start = Date.parse(c.date || ev.date);
         const nm = (x) => x.athlete.displayName, img = (x) => (x.athlete.headshot && x.athlete.headshot.href) || (x.athlete.flag && x.athlete.flag.href) || '';
         if (!m) {
-          if (!main || st.state !== 'pre' || start - now() < 30 * 60e3 || start - now() > 7 * DAY) return;
+          if (!main || st.state !== 'pre' || start - now() < 30 * 60e3 || start - now() > 35 * DAY) return;
           const isMainEvent = k === cs.length - 1;
           this.e.createMarket({ id, title: `UFC：${nm(A)} vs ${nm(B)}，谁会赢？`, cat: '体育', outcomes: [`${nm(A)} 胜`, `${nm(B)} 胜`], p: [0.5, 0.5], closeAt: start, b: 200, featured: isMainEvent,
             desc: `${ev.name}${isMainEvent ? ' 主赛' : ''}，${(c.type && c.type.abbreviation) || ''} 级别对决，开赛时间 ${bjLabel(start)}（北京时间）。`,
@@ -276,7 +276,7 @@ class UsSports {
       if (!race) continue;
       const id = 'f1' + race.id, m = this.e.get(id), st = (race.status && race.status.type) || {}, start = Date.parse(race.date || ev.date);
       if (!m) {
-        if (st.state !== 'pre' || start - now() < 30 * 60e3 || start - now() > 7 * DAY) continue;
+        if (st.state !== 'pre' || start - now() < 30 * 60e3 || start - now() > 14 * DAY) continue;
         const names = (race.competitors || []).map((x) => x.athlete && x.athlete.displayName).filter(Boolean);
         const favs = FAV.filter((n) => !names.length || names.includes(n)).slice(0, 6);
         this.e.createMarket({ id, title: `F1 ${ev.name}：谁会赢得正赛冠军？`, cat: '体育', outcomes: favs.concat(['其他车手']), p: favs.map(() => 0.85 / favs.length).concat([0.15]), closeAt: start, b: 260, featured: true,
