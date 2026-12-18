@@ -26,7 +26,9 @@ APP=/opt/prediction-market
 SERVICE=prediction-market
 RUN_USER=predmarket
 INNER_PORT=3300
-PUBLIC_PORT=${ARGPORT:-8080}
+# 没指定端口时沿用上次安装的端口（避免升级时把 80 改回 8080）
+PREV_PORT=$(grep -oE "listen [0-9]+;" /etc/nginx/sites-available/prediction-market 2>/dev/null | head -1 | grep -oE "[0-9]+" || true)
+PUBLIC_PORT=${ARGPORT:-${PREV_PORT:-8080}}
 SRC="$(cd "$(dirname "$0")" && pwd)"
 
 if [ "$(id -u)" -ne 0 ]; then echo "请用 root 运行"; exit 1; fi
