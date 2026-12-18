@@ -161,7 +161,7 @@ function shell() {
     <a href="/portfolio" data-link data-r="portfolio">${icon.pf}持仓</a><a href="/leaders" data-link data-r="leaders">${icon.rank}排行</a>
     <a href="/wallet" data-link data-r="wallet">${icon.wal}钱包</a>
   </nav><div id="toast"></div>`;
-  $('#search').addEventListener('input', (e) => { clearTimeout(searchT); searchT = setTimeout(() => { UI.q = e.target.value.trim(); if (R.name !== 'home' && R.name !== 'cat') go('/'); else loadGrid(); }, 250); });
+  $('#search').addEventListener('input', (e) => { clearTimeout(searchT); searchT = setTimeout(() => { UI.q = e.target.value.trim(); if (R.name === 'cat' && (R.cat || R.search)) { if (R.search) history.replaceState(null, '', '/search' + (UI.q ? '?q=' + encodeURIComponent(UI.q) : '')); const h = $('.sec-h h2'); if (h && R.search) h.textContent = UI.q ? '“' + UI.q + '”的搜索结果' : '全部市场'; loadGrid(); } else if (UI.q) go('/search?q=' + encodeURIComponent(UI.q)); }, 250); });
 }
 let searchT;
 function header() {
@@ -182,6 +182,7 @@ let R = { name: 'home' };
 function parse(path) {
   path = stripLang(decodeURIComponent(path)); let m;
   if (path === '/' || path === '') return { name: 'home' };
+  if (path === '/search') { const q = new URLSearchParams(location.search).get('q'); if (q != null) UI.q = q; return { name: 'cat', cat: '', search: true }; }
   if ((m = path.match(/^\/c\/([^/]+)/))) return (SITE.cats || []).length && !SITE.cats.includes(m[1]) ? { name: '404' } : { name: 'cat', cat: m[1] };
   if ((m = path.match(/^\/s\/([a-z0-9]+)/))) return { name: 'cat', cat: '体育', sport: m[1] };
   if ((m = path.match(/^\/m\/([a-z0-9]+)/i))) return { name: 'market', id: m[1] };
@@ -220,7 +221,7 @@ async function route(scroll) {
   if (R.name === 'market' && CUR) document.title = `${CUR.title} - ${SITE.name}预测市场`;
   else if (R.name === 'feed') document.title = `${R.cat || '全球'}新闻资讯 - ${SITE.name}预测市场`;
   else if (R.name === 'newsm') document.title = `新闻预测 - ${SITE.name}预测市场`;
-  else if (R.name === 'cat') document.title = `${R.cat}预测市场 - ${SITE.name}预测市场`;
+  else if (R.name === 'cat') document.title = R.search ? `搜索 - ${SITE.name}预测市场` : `${R.cat}预测市场 - ${SITE.name}预测市场`;
   else if (R.name === 'home') document.title = `${SITE.name}预测市场 - 加密货币、体育、电竞与热点事件预测`;
 }
 
@@ -393,15 +394,15 @@ function chartSVG(hist, outcomes, type, W, H, range) {
 const UI = { sort: 'hot', status: 'open', q: '', hero: 0, range: 'all', tab: 'buy', sel: 0, amt: '' };
 let HOME = null;
 async function viewHome(app) {
-  const cat = R.name === 'cat' ? R.cat : '';
+  const cat = R.name === 'cat' ? (R.cat || (R.search ? '__search' : '')) : '';
   if (!cat) return viewFront(app);
   app.innerHTML = `${ME ? '' : `<div class="welcome2"><div><b>免费领取 1,000 积分</b><span>预测比特币、足球、NBA、电竞和全球热点，猜中赢积分、冲排行榜。</span></div><button class="btn" data-act="join">立即领取</button></div>`}
     <div class="prices" id="prices"></div><div id="tick"></div>
     <div class="home"><div class="home-main">${cat ? '' : '<div id="hero"></div>'}
       ${cat ? '' : '<div id="boards"></div>'}
 ${cat ? `      ${cat === '体育' ? '<div class="sportbar" id="sportbar"></div>' : ''}${SUBS[cat] ? `<div class="chips nchips">${SUBS[cat].map(([t], k) => `<button class="fchip ${(UI.sub || 0) === k ? 'on' : ''}" data-sub="${k}">${t}</button>`).join('')}</div>` : ''}
-      <div class="sec-h"><h2>${R.sport ? esc(({ football: '足球', basketball: '篮球', nfl: '橄榄球', hockey: '冰球', baseball: '棒球', ufc: '格斗', f1: '赛车', tennis: '网球', golf: '高尔夫', cricket: '板球' })[R.sport] || '') + '预测' : cat ? esc(cat) + '预测' : '全部市场'}</h2><div class="row">
-        <select id="status"><option value="open">进行中</option><option value="resolved">已结算</option></select>
+      <div class="sec-h"><h2>${R.sport ? esc(({ football: '足球', basketball: '篮球', nfl: '橄榄球', hockey: '冰球', baseball: '棒球', ufc: '格斗', f1: '赛车', tennis: '网球', golf: '高尔夫', cricket: '板球' })[R.sport] || '') + '预测' : R.search ? (UI.q ? '“' + esc(UI.q) + '”的搜索结果' : '全部市场') : cat ? esc(cat) + '预测' : '全部市场'}</h2><div class="row">
+        <select id="status"><option value="open">进行中</option><option value="closed">待结算</option><option value="resolved">已结算</option></select>
         <select id="sort"><option value="hot">最热门</option><option value="vol">交易量最高</option><option value="new">最新上线</option><option value="end">即将截止</option></select></div></div>
       <div id="lgrid"><div class="grid">${Array.from({ length: 6 }, () => '<div class="card skel" style="height:190px"></div>').join('')}</div></div>
     </div><aside class="home-side" id="hside"></aside>` : ''}</div>`;

@@ -234,14 +234,18 @@ const ESPN_LEAGUES = [
   { key: 'nhl', path: 'hockey/nhl', name: 'NHL', zh: 'NHL 冰球' },
   { key: 'mlb', path: 'baseball/mlb', name: 'MLB', zh: 'MLB 棒球' }
 ];
+const usYmd = (t) => new Date(t - 5 * HOUR).toISOString().slice(0, 10).replace(/-/g, ''); // 美东日期
+// 已过截止仍未结算的比赛：按比赛当天日期再查一次（默认赛程页只显示最近一场赛事）
+const pendingDates = (db, league) => [...new Set(Object.values(db.markets).filter((x) => x.auto && x.auto.kind === 'us' && x.auto.meta && x.auto.meta.league === league && x.status !== 'resolved' && now() > x.closeAt).map((x) => usYmd(x.closeAt)))].slice(0, 4);
 class UsSports {
   constructor(engine, log) { this.e = engine; this.log = log; this.err = ''; this.last = 0; }
   // UFC：每场赛事的主赛（最后 5 场对决）各开一个「谁会赢」，比赛前 7 天内开盘
   async ufc(settings) {
     if (settings.ufc === false) return 0;
     let made = 0;
-    const j = await getJSON('https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard');
-    for (const ev of j.events || []) {
+    const base = 'https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard', evs = [], seen = new Set();
+    for (const u of [base].concat(pendingDates(this.e.db, 'UFC').map((d) => base + '?dates=' + d))) { const j = await getJSON(u).catch(() => ({})); for (const ev of j.events || []) if (!seen.has(ev.id)) { seen.add(ev.id); evs.push(ev); } }
+    for (const ev of evs) {
       const cs = ev.competitions || [];
       cs.forEach((c, k) => {
         const main = k >= cs.length - 5, A = c.competitors && c.competitors[0], B = c.competitors && c.competitors[1];
@@ -269,9 +273,10 @@ class UsSports {
   async f1(settings) {
     if (settings.f1 === false) return 0;
     let made = 0;
-    const j = await getJSON('https://site.api.espn.com/apis/site/v2/sports/racing/f1/scoreboard');
+    const base = 'https://site.api.espn.com/apis/site/v2/sports/racing/f1/scoreboard', evs = [], seen = new Set();
+    for (const u of [base].concat(pendingDates(this.e.db, 'F1').map((d) => base + '?dates=' + d))) { const j = await getJSON(u).catch(() => ({})); for (const ev of j.events || []) if (!seen.has(ev.id)) { seen.add(ev.id); evs.push(ev); } }
     const FAV = ['Max Verstappen', 'Lando Norris', 'Oscar Piastri', 'Charles Leclerc', 'George Russell', 'Lewis Hamilton'];
-    for (const ev of j.events || []) {
+    for (const ev of evs) {
       const race = (ev.competitions || []).find((c) => /race/i.test((c.type && c.type.abbreviation) || '')) || (ev.competitions || []).slice(-1)[0];
       if (!race) continue;
       const id = 'f1' + race.id, m = this.e.get(id), st = (race.status && race.status.type) || {}, start = Date.parse(race.date || ev.date);
@@ -299,7 +304,10 @@ class UsSports {
     try {
       let made = 0;
       for (const L of ESPN_LEAGUES) {
-        for (const d of [ymd(now()), ymd(now() + 24 * HOUR)]) {
+        // 今天、明天开新盘；另外把已开赛未结算的比赛所在日期也查一遍（之前只查今明两天，跨日的比赛会一直挂着不结算）
+        const ds = new Set([ymd(now() - 24 * HOUR), ymd(now()), ymd(now() + 24 * HOUR)]);
+        for (const x of Object.values(this.e.db.markets)) if (x.auto && x.auto.kind === 'us' && x.auto.meta && x.auto.meta.path === L.path && x.status !== 'resolved' && now() > x.closeAt) ds.add(ymd(x.closeAt));
+        for (const d of [...ds].slice(0, 6)) {
           const j = await getJSON(`https://site.api.espn.com/apis/site/v2/sports/${L.path}/scoreboard?dates=${d}`);
           for (const ev of j.events || []) {
             const c = ev.competitions && ev.competitions[0]; if (!c) continue;

@@ -552,7 +552,8 @@ function heat(m) {
 }
 function listMarkets({ cat, group, kind, lg, sport, sort = 'hot', status = 'open', q, limit = 60, offset = 0 } = {}) {
   let ms = Object.values(E.db.markets).filter(visible);
-  if (status === 'open') ms = ms.filter((m) => m.status !== 'resolved'); else if (status === 'resolved') ms = ms.filter((m) => m.status === 'resolved');
+  const nowT = Date.now();
+  if (status === 'open') ms = ms.filter((m) => m.status === 'open' && m.closeAt > nowT); else if (status === 'closed') ms = ms.filter((m) => m.status !== 'resolved' && (m.status === 'closed' || m.closeAt <= nowT)); else if (status === 'resolved') ms = ms.filter((m) => m.status === 'resolved');
   if (group === 'news') ms = ms.filter(isNewsM);
   if (kind) ms = ms.filter((m) => m.auto && m.auto.kind === kind);
   if (lg) ms = ms.filter((m) => lgOf(m) === lg);
@@ -585,7 +586,7 @@ function homeData() {
   const movers = open.filter((m) => !(m.auto && m.auto.kind === 'crypto')).map((m) => ({ m, c: Math.abs(E.change24(m, m.outcomes.length === 2 && m.outcomes[0] === '是' ? 0 : probs(m).indexOf(Math.max(...probs(m))))) })).sort((a, b) => b.c - a.c).slice(0, 5).map((x) => S(x.m));
   const closing = open.slice().sort((a, b) => a.closeAt - b.closeAt).slice(0, 5).map(S);
   const fresh = open.slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, 5).map(S);
-  const cats = {}; for (const m of Object.values(E.db.markets)) if (visible(m) && m.status !== 'resolved') cats[m.cat] = (cats[m.cat] || 0) + 1;
+  const cats = {}; for (const m of Object.values(E.db.markets)) if (visible(m) && m.status === 'open') cats[m.cat] = (cats[m.cat] || 0) + 1;
   return { hero, topics, movers, closing, fresh, cats, trades: E.db.trades.slice(0, 20).map((t) => E.pubTrade(t)), prices: pricesOut() };
 }
 const NEWS_HIDE = ['自杀', '自残', '性侵', '强奸', '色情', '血腥', '斩首'];
@@ -771,7 +772,8 @@ const server = http.createServer(async (req, res) => {
         const body = `<div class="ssr">${ssrHeader()}<main><h1>新闻预测：热点事件接下来会怎样？</h1><ul>${L.items.map(ssrCard).join('')}</ul></main></div>`;
         return html(layout(req, { title: '新闻预测', desc: `根据全球热点新闻生成的预测题：科技、经济、娱乐、国际。当前共有 ${L.total} 个进行中的预测。`, canonical: '/news', body, init: { route: 'newsm' } }));
       }
-      if (['/portfolio', '/leaders', '/activity', '/wallet', '/about', '/invite'].includes(p)) return send(res, 200, layout(req, { title: { '/portfolio': '我的持仓', '/leaders': '排行榜', '/activity': '实时动态', '/wallet': '我的钱包', '/about': '关于与规则', '/invite': '邀请好友' }[p], canonical: p, body: '<div class="ssr"></div>', init: { route: p.slice(1) } }).replace('<meta name="robots" content="index,follow,max-image-preview:large">', p === '/about' || p === '/leaders' ? '<meta name="robots" content="index,follow">' : '<meta name="robots" content="noindex">'), 'text/html; charset=utf-8');
+      if (({ '/leaderboard': 1, '/rank': 1, '/ranking': 1 })[p]) return send(res, 301, '', 'text/plain', { Location: '/leaders' });
+      if (['/portfolio', '/leaders', '/activity', '/wallet', '/about', '/invite', '/search'].includes(p)) return send(res, 200, layout(req, { title: { '/portfolio': '我的持仓', '/leaders': '排行榜', '/activity': '实时动态', '/wallet': '我的钱包', '/about': '关于与规则', '/invite': '邀请好友', '/search': '搜索' }[p], canonical: p, body: '<div class="ssr"></div>', init: { route: p.slice(1) } }).replace('<meta name="robots" content="index,follow,max-image-preview:large">', p === '/about' || p === '/leaders' ? '<meta name="robots" content="index,follow">' : '<meta name="robots" content="noindex">'), 'text/html; charset=utf-8');
       return send(res, 404, layout(req, { title: '页面不存在', body: '<div class="ssr"><h1>页面不存在</h1><a href="/">返回首页</a></div>', init: { route: '404' } }), 'text/html; charset=utf-8');
     }
 
@@ -791,7 +793,7 @@ const server = http.createServer(async (req, res) => {
       if (p.startsWith('/api/news/')) { const u0 = userOf(req); const n = newsOne(p.split('/')[3], u0 && u0.id); return n ? send(res, 200, n) : send(res, 404, { error: '找不到这条新闻' }); }
       if (p === '/api/news') return send(res, 200, { hot: newsList({ cat: url.searchParams.get('cat'), hot: true, limit: 10 }), items: newsList({ cat: url.searchParams.get('cat'), limit: 80 }) });
       if (p.startsWith('/api/i18n/')) { const l = p.split('/')[3]; if (!LANGS[l]) return send(res, 404, { error: 'unknown lang' }); return send(res, 200, I18.dict(l), undefined, { 'Cache-Control': 'public, max-age=60' }); }
-      if (p === '/api/sports') { const c = {}; for (const m of Object.values(E.db.markets)) if (!m.hidden && m.status !== 'resolved' && m.cat === '体育') { const k = sportOf(m); c[k] = (c[k] || 0) + 1; } return send(res, 200, Object.entries(SPORTS).map(([k, v]) => ({ key: k, zh: v.zh, ic: v.ic, n: c[k] || 0 }))); }
+      if (p === '/api/sports') { const c = {}; for (const m of Object.values(E.db.markets)) if (!m.hidden && m.status === 'open' && m.cat === '体育') { const k = sportOf(m); c[k] = (c[k] || 0) + 1; } return send(res, 200, Object.entries(SPORTS).map(([k, v]) => ({ key: k, zh: v.zh, ic: v.ic, n: c[k] || 0 }))); }
       if (p === '/api/ads') return send(res, 200, Object.fromEntries(Object.keys(AD_SLOTS).map((k) => [k, adsFor(k)])));
       if (p === '/api/invite') {
         const u = userOf(req); if (!u) return send(res, 401, { error: '请先登录' });
@@ -879,7 +881,7 @@ const server = http.createServer(async (req, res) => {
           const t24 = Date.now() - 864e5;
           const byKind = {}; for (const m of all) { const k = m.auto ? m.auto.kind : 'manual'; byKind[k] = byKind[k] || { open: 0, resolved: 0 }; byKind[k][m.status === 'resolved' ? 'resolved' : 'open']++; }
           return send(res, 200, {
-            users: users.length, users24: users.filter((u) => u.created > t24).length, markets: all.length, open: all.filter((m) => m.status === 'open').length,
+            users: users.length, users24: users.filter((u) => u.created > t24).length, markets: all.length, open: all.filter((m) => m.status === 'open' && m.closeAt > Date.now()).length, pendingManual: all.filter((m) => m.status !== 'resolved' && m.closeAt <= Date.now() && (!m.auto || m.auto.kind === 'news')).length, pendingAuto: all.filter((m) => m.status !== 'resolved' && m.closeAt <= Date.now() && m.auto && m.auto.kind !== 'news').length,
             trades24: E.db.trades.filter((t) => t.t > t24 && !t.bot).length, volume24: Math.round(E.db.trades.filter((t) => t.t > t24).reduce((a, t) => a + t.amt, 0)),
             boards: (() => { const op = all.filter((m) => !m.hidden && m.status === 'open'); return FILL.map((b) => ({ name: b.sport || b.cat, n: op.filter((m) => b.sport ? sportOf(m) === b.key : m.cat === b.cat).length })).concat([{ name: '加密货币', n: op.filter((m) => m.cat === '加密货币').length }, { name: '电竞', n: op.filter((m) => m.cat === '电竞').length }]); })(), fill: { on: cfg.autoFill !== false, today: (N.fill && N.fill.n) || 0, cap: cfg.fillPerDay != null ? +cfg.fillPerDay : 15 }, byKind, news: { daily: N.daily || null, quota: cfg.dailyQuota, total: N.news.length, queued: N.news.filter((n) => n.status === 'queued').length, drafted: N.news.filter((n) => n.status === 'drafted').length, last: newsLast, next: newsNext, running: newsRunning },
             sources: { crypto: { on: cfg.crypto !== false, src: crypto$.src, err: crypto$.err, prices: pricesOut() }, football: { on: !!cfg.footballKey, err: football.err, last: football.last }, esports: { on: !!cfg.esportsKey, err: esports.err, last: esports.last }, us: { on: cfg.usSports !== false, err: usSports.err, last: usSports.last }, ai: { on: !!cfg.llm.apiKey, model: cfg.llm.model, base: cfg.llm.baseUrl } },
@@ -937,7 +939,7 @@ const server = http.createServer(async (req, res) => {
           const st = url.searchParams.get('status') || 'all';
           let ms = Object.values(E.db.markets); if (st !== 'all') ms = ms.filter((m) => (st === 'pending' ? m.status === 'closed' : m.status === st));
           ms.sort((a, b) => b.createdAt - a.createdAt);
-          return send(res, 200, ms.slice(0, 300).map((m) => Object.assign(SUM(m, true), { hidden: !!m.hidden, rules: m.rules, source: m.source })));
+          return send(res, 200, ms.slice(0, 2000).map((m) => Object.assign(SUM(m, true), { hidden: !!m.hidden, rules: m.rules, source: m.source })));
         }
         if (parts[0] === 'market' && !parts[1] && req.method === 'POST') {
           const outs = Array.isArray(body.outcomes) && body.outcomes.length > 2 ? body.outcomes : null;
