@@ -409,6 +409,8 @@ ${cat ? `      ${cat === '体育' ? '<div class="sportbar" id="sportbar"></div>'
   if ($('#status')) { $('#status').value = UI.status; $('#sort').value = UI.sort;
   $('#status').onchange = (e) => { UI.status = e.target.value; loadGrid(); };
   $('#sort').onchange = (e) => { UI.sort = e.target.value; loadGrid(); }; }
+  // 子筛选：没有进行中题目的（例如休赛期的英雄联盟）先隐藏，避免点进去是空的
+  if (SUBS[cat]) SUBS[cat].forEach(([, q], k) => { if (!k) return; api('/api/markets?' + new URLSearchParams(Object.assign({ cat, status: 'open', limit: 1 }, q))).then((r) => { const b = document.querySelector(`[data-sub="${k}"]`); if (b && !r.total && (UI.sub || 0) !== k) b.style.display = 'none'; }).catch(() => {}); });
   if (cat === '体育') api('/api/sports').then((sp) => { const el = $('#sportbar'); if (!el) return; el.innerHTML = `<a href="/c/${encodeURIComponent('体育')}" data-link class="sp ${!R.sport ? 'on' : ''}"><span>🏆</span>全部</a>` + sp.map((x) => `<a href="/s/${x.key}" data-link class="sp ${R.sport === x.key ? 'on' : ''}"><span>${x.ic}</span>${esc(x.zh)}<small>${x.n || ''}</small></a>`).join(''); }).catch(() => {});
   const [home] = await Promise.all([api('/api/home'), loadGrid()]);
   HOME = home; renderPrices(home.prices); renderTicker(home.trades); renderSide(home);
