@@ -173,7 +173,7 @@ function header() {
     : `<button class="btn btn-primary" data-act="join">免费领 1,000 积分</button>`;
   $$('[data-r]').forEach((a) => a.classList.toggle('on', a.dataset.r === R.name || (a.dataset.r === 'news' && (R.name === 'newsm' || R.name === 'feed'))));
   const MAIN = [['热门', '/', '🔥'], ['体育', '/c/' + encodeURIComponent('体育'), '⚽'], ['电竞', '/c/' + encodeURIComponent('电竞'), '🎮'], ['加密货币', '/c/' + encodeURIComponent('加密货币'), '₿'], ['地缘政治', '/c/' + encodeURIComponent('地缘政治'), '🌍'], ['新闻', '/news', '📰']];
-  const curMain = R.name === 'home' ? '热门' : R.name === 'newsm' || R.name === 'feed' || R.name === 'article' || (R.name === 'cat' && !['体育', '电竞', '加密货币', '地缘政治'].includes(R.cat)) ? '新闻' : R.name === 'cat' ? R.cat : '';
+  const curMain = R.name === 'home' ? '热门' : R.name === 'newsm' || R.name === 'feed' || R.name === 'article' || (R.name === 'cat' && !R.search && !['体育', '电竞', '加密货币', '地缘政治'].includes(R.cat)) ? '新闻' : R.name === 'cat' ? R.cat : '';
   $('#catbar').innerHTML = MAIN.map(([c, href, ic]) => `<a href="${href}" data-link class="main ${curMain === c ? 'on' : ''}"><span class="mi">${ic}</span>${c}</a>`).join('');
 }
 
