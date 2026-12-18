@@ -894,6 +894,16 @@ const server = http.createServer(async (req, res) => {
           if (parts[2] === 'reject') { n.status = 'rejected'; n.reject = '管理员拒绝'; newsDirty = true; return send(res, 200, { ok: true }); }
           if (parts[2] === 'analyze') { n.status = 'queued'; n.tries = 0; await analyze(n); newsDirty = true; return send(res, 200, { ok: true, status: n.status, reject: n.reject }); }
         }
+        if (parts[0] === 'export' && req.method === 'GET') {
+          // 搬家用：打包 config.json 和 data/ 下全部文件（需管理员口令）
+          E.flush(true);
+          try { N.seen = [...seen].slice(-8000); fs.writeFileSync(NEWS_FILE, JSON.stringify(N)); newsDirty = false; } catch {}
+          const files = {};
+          const walk = (dir, rel) => { for (const d of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, d.name), r = rel ? rel + '/' + d.name : d.name; if (d.isDirectory()) walk(p, r); else if (!/\.tmp$|\.bak$/.test(d.name)) files[r] = fs.readFileSync(p).toString('base64'); } };
+          walk(DATA, '');
+          log('[搬家] 已导出 ' + Object.keys(files).length + ' 个数据文件');
+          return send(res, 200, { at: Date.now(), config: fs.readFileSync(CFG_FILE, 'utf8'), files });
+        }
         if (parts[0] === 'comments' && req.method === 'GET') {
           const L = [];
           for (const m of Object.values(E.db.markets)) for (const c of m.comments || []) L.push({ kind: 'm', pid: m.id, ptitle: m.title, id: c.id, name: c.name, text: c.text, t: c.t });
